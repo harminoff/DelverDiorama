@@ -1,7 +1,11 @@
 package delver2d;
 
+import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.IntIntMap;
+import com.badlogic.gdx.utils.IntMap;
 import com.interrupt.dungeoneer.GameManager;
+import com.interrupt.dungeoneer.collision.CollisionTriangle;
 import com.interrupt.dungeoneer.game.Level;
 import com.interrupt.dungeoneer.game.OverworldLevel;
 import com.interrupt.dungeoneer.gfx.GlRenderer;
@@ -35,7 +39,9 @@ import java.util.IdentityHashMap;
  *
  * The tiles are put back as they were before this returns: the game's rules, the things that collide with the
  * level and the game's saves only ever see the level as it is. The game's own record of the level's shape, for
- * what is to collide with it, is made from the game's own building and is not touched by this one.
+ * what is to collide with it, is made from the game's own building: the building of a piece here only puts
+ * the fixed things in it into that record once more, and what is in it twice for that is taken out again (see
+ * {@link #note}).
  *
  * To have the level as the game builds it again (the mod switched off, or told not to clear what is overhead),
  * the game is only told that its pieces want building: it builds them itself when it next draws the world.
@@ -217,6 +223,7 @@ final class Lintels {
                 makeCeilings.setAccessible(true);
             }
             raise(level);
+            note();
             for (int i = 0; i < todo.size; i++) {
                 WorldChunk piece = todo.get(i);
                 // As the game does it: what the piece holds is let go of first, the fixed things built into it
@@ -237,6 +244,7 @@ final class Lintels {
             wrong = thrown;
         } finally {
             lower(level);
+            unnote();
         }
         lastBuilt = todo.size;
         lastMillis = (System.nanoTime() - from) / 1000000f;
@@ -244,6 +252,97 @@ final class Lintels {
         todo.clear();
         if (wrong != null) fail(wrong);
     }
+
+    /**
+     * The game keeps what is to collide with the level in a table of triangles, by where they are. Building a
+     * piece puts the triangles of the fixed things in it (a statue, a pillar that is a model) into that table,
+     * every time: when the game builds a piece again itself, it empties the table round the piece first. That
+     * cannot be done here, since the walls and floors in it are the game's own building's and are not to be
+     * made again from this one. So each building here would leave the same triangles in the table once more, for
+     * good: more to remember with every step the player takes, and more for the game to try each time anything
+     * moves. How long each list of the table is, is kept here before the pieces are built; what a building adds,
+     * it adds at a list's end, and of that, every triangle the list had already is taken out again afterwards
+     * ({@link #unnote}). One it had not stays: a thing put back into the level's shape after the game built the
+     * piece without it is to be walked into again.
+     *
+     * If the table is not as it is taken to be, it is left alone.
+     */
+    private void note() {
+        noted = false;
+        if (tableBroken) return;
+        try {
+            if (GlRenderer.triangleSpatialHash == null) return;
+            if (table == null) {
+                table = GlRenderer.triangleSpatialHash.getClass().getDeclaredField("hash");
+                table.setAccessible(true);
+            }
+            Object at = GlRenderer.triangleSpatialHash;
+            // The game holds the table so while it adds to it.
+            synchronized (at) {
+                IntMap<?> lists = (IntMap<?>) table.get(at);
+                if (lists == null) return;
+                lengths.clear();
+                for (IntMap.Entry<?> one : lists.entries()) {
+                    if (one.value != null) lengths.put(one.key, ((Array<?>) one.value).size);
+                }
+                notedOf = at;
+                noted = true;
+            }
+        } catch (Throwable unknown) {
+            tableBroken = true;
+        }
+    }
+
+    /** Takes out of the game's table what the building since {@link #note} has put into it a second time. */
+    private void unnote() {
+        if (!noted) return;
+        noted = false;
+        try {
+            Object at = GlRenderer.triangleSpatialHash;
+            if (at == null || at != notedOf) return;
+            synchronized (at) {
+                IntMap<?> lists = (IntMap<?>) table.get(at);
+                if (lists == null) return;
+                for (IntMap.Entry<?> one : lists.entries()) {
+                    if (one.value == null) continue;
+                    Array<?> list = (Array<?>) one.value;
+                    int was = lengths.get(one.key, 0), keep = was;
+                    if (list.size <= was) continue;
+                    Object[] items = list.items;
+                    for (int i = was; i < list.size; i++) {
+                        boolean twice = false;
+                        for (int j = 0; j < keep && !twice; j++) twice = same(items[i], items[j]);
+                        if (!twice) items[keep++] = items[i];
+                    }
+                    tookOut += list.size - keep;
+                    list.truncate(keep);
+                }
+            }
+        } catch (Throwable unknown) {
+            tableBroken = true;
+        } finally {
+            notedOf = null;
+        }
+    }
+
+    /** Whether two of the table's triangles are one and the same: of the same kind, with the same three corners. */
+    static boolean same(Object one, Object other) {
+        if (one == other) return true;
+        if (!(one instanceof CollisionTriangle) || !(other instanceof CollisionTriangle)) return false;
+        CollisionTriangle a = (CollisionTriangle) one, b = (CollisionTriangle) other;
+        return a.collisionType == b.collisionType && at(a.v1, b.v1) && at(a.v2, b.v2) && at(a.v3, b.v3);
+    }
+
+    private static boolean at(Vector3 a, Vector3 b) {
+        return a == b || (a != null && b != null && a.x == b.x && a.y == b.y && a.z == b.z);
+    }
+
+    private Field table;
+    private boolean tableBroken, noted;
+    private Object notedOf;
+    private final IntIntMap lengths = new IntIntMap();
+    /** For the dev tools: how many triangles have been taken out again so far. */
+    int tookOut;
 
     private void forget() {
         Arrays.fill(wanted, false);
