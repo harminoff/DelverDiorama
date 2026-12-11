@@ -243,6 +243,7 @@ final class Veil {
         try {
             if (looseOf != level) {
                 // The shape of the level before this one went with that level.
+                talls.clear();
                 loose.clear();
                 standers.clear();
                 taken.clear();

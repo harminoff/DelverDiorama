@@ -51,6 +51,14 @@ final class Crowns {
     private final BoundingBox box = new BoundingBox();
     /** How high each shape goes over its own foot, as it is built: worked out once a shape. */
     private final IdentityHashMap<Mesh, Float> heights = new IdentityHashMap<Mesh, Float>();
+
+    /**
+     * Another level: the shapes of the one before are the game's to throw away, and what was measured of them
+     * here would keep them, and each level's after them, for as long as the game runs.
+     */
+    void forget() {
+        heights.clear();
+    }
     /**
      * By the name itself, not by the String that holds it: another mod may give a thing a newly made String of
      * the same name every frame, and each would be remembered for good, until there is no memory left.

@@ -237,6 +237,9 @@ final class World {
             topFlat = new float[level.width * level.height][];
             looks.clear();
             unmeasured.clear();
+            // What was found out about the level before this one's pictures and shapes went with that level.
+            tall.clear();
+            crowns.forget();
             lane = new boolean[level.width * level.height];
             laneCount = 0;
             fresh = true;
