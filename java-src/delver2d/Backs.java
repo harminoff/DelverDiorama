@@ -7,14 +7,20 @@ import com.interrupt.dungeoneer.Art;
 import com.interrupt.dungeoneer.gfx.TextureAtlas;
 
 /**
- * The player seen from behind.
+ * The player seen from behind, and their empty hands.
  *
  * The game was made to be looked at from the eyes of the one person it never shows, and draws everybody else
  * from the front only: there is no picture of anybody's back. So the backs are made here, out of the fronts. Seen
  * from behind a figure has the same outline, so arms, legs and blade stay as they are in each picture, and
  * only the head, the waistcoat and the belt are painted over, in colours taken from the front picture itself.
+ * The fronts go to the right, and so do the backs: the head is turned a little that way, with the crest of
+ * hair to the left of its middle and the ear and cheek of that side showing.
  * A pack that colours or enlarges the game's people so gets backs to match. Where the sheet has somebody else
  * altogether in that place there is nothing here that would fit them, and they are drawn from the front.
+ *
+ * The same pictures have a dagger painted into the fist, whatever the player holds. It is taken out of every
+ * one here, fronts and backs (see Hands for where it is), and the fist is kept as a picture of its own to go
+ * over what the player does hold: that is drawn between the two, and so sits in the hand.
  */
 final class Backs {
     /** The first picture that has a back, and how many there are from it on: standing, striking, being hurt. */
@@ -29,15 +35,15 @@ final class Backs {
             ".....##.#....",
             "....####v#.#.",
             "...####v##v#.",
-            "..vh##v##v#v.",
-            ".vhh###v##shv",
-            ".vhhm##v#mssv",
-            ".vhhh####sssv",
-            "##hhh#v##sss#",
-            "#Rhhhh##hssRS",
-            "#Rhhhh#vhssRS",
-            "#Shhhm##hssS#",
-            ".#hhhh##hshh#",
+            "..v##v##v#hv.",
+            ".vh###v##hhsv",
+            ".vh##v##hhssv",
+            ".vhh###hhhssv",
+            "##hh#v#hhRsss",
+            "#Shh##hhhRSss",
+            "#Shh#vhhhSSss",
+            "##hh##hhhsss#",
+            ".#hhh#hhhsss#",
     };
     private static final String[] STAND = {
             "___vv#hhh#vv#",
@@ -91,11 +97,13 @@ final class Backs {
     private static final int STRAY = 40;
 
     private Texture madeFrom, made;
-    private final TextureRegion[] backs = new TextureRegion[COUNT];
+    /** By their place in Hands: empty-handed from the front and from behind, and the right fist alone. */
+    private final TextureRegion[] fronts = new TextureRegion[Hands.COUNT], backs = new TextureRegion[Hands.COUNT];
+    private final TextureRegion[] fists = new TextureRegion[Hands.POSES];
 
-    /** The back that goes with a picture of the sheet, or null where there is none. */
-    TextureRegion of(TextureAtlas sheet, int picture) {
-        if (picture < FIRST || picture >= FIRST + COUNT || sheet.texture == null) return null;
+    /** Whether the sheet's pictures are the thief's, and could be made over. */
+    boolean made(TextureAtlas sheet) {
+        if (sheet.texture == null) return false;
         // Made once, and again if the game loads its pictures anew (as when mods are switched on or off).
         if (sheet.texture != madeFrom) {
             dispose();
@@ -108,7 +116,22 @@ final class Backs {
                 madeFrom = sheet.texture;
             }
         }
-        return backs[picture - FIRST];
+        return made != null;
+    }
+
+    /** A place of Hands with nothing in the fist, or null where there is none. */
+    TextureRegion front(int place) {
+        return place < 0 ? null : fronts[place];
+    }
+
+    /** The same from behind, or null where there is none. */
+    TextureRegion back(int place) {
+        return place < 0 ? null : backs[place];
+    }
+
+    /** The right fist of a pose alone, or null where there is none. */
+    TextureRegion fist(int place) {
+        return place < 0 || place >= Hands.POSES ? null : fists[place];
     }
 
     private void make(TextureAtlas sheet) {
@@ -125,22 +148,37 @@ final class Backs {
             for (int i = 0; i < inks.length; i++) {
                 inks[i] = fronts.getPixel(firstX + INK_X[i] * dot + dot / 2, firstY + INK_Y[i] * dot + dot / 2);
             }
-            // Sixteen to the row, as on the sheet: a size any graphics card takes.
-            into = new Pixmap(cell * 16, cell, Pixmap.Format.RGBA8888);
-            for (int n = 0; n < COUNT; n++) {
-                int fromX = (FIRST + n) % sheet.columns * cell, fromY = (FIRST + n) / sheet.columns * cell;
+            // Sixteen to the row, as on the sheet, and four rows: a size any graphics card takes. The rows are
+            // the fronts, the backs and the fists, and one left over.
+            into = new Pixmap(cell * 16, cell * 4, Pixmap.Format.RGBA8888);
+            for (int n = 0; n < Hands.COUNT; n++) {
+                // The last place is the blow again, without its arc.
+                int pose = n == Hands.PLAIN_BLOW ? Hands.BLOW : n;
+                int fromX = (FIRST + pose) % sheet.columns * cell, fromY = (FIRST + pose) / sheet.columns * cell;
+                if (fromY + cell > fronts.getHeight()) continue;
                 for (int y = 0; y < cell; y++) {
                     for (int x = 0; x < cell; x++) {
-                        char c = over(n, x / dot, y / dot);
-                        if (c == '.') continue;
-                        int color = c == '_' ? fronts.getPixel(fromX + x, fromY + y) : inks[INKS.indexOf(c)];
-                        if ((color & 0xff) != 0) into.drawPixel(n * cell + x, y, color);
+                        int dagger = Hands.dagger(n, x / dot, y / dot);
+                        int front = dagger == 1 ? 0 : dagger == 2 ? inks[0] : fronts.getPixel(fromX + x, fromY + y);
+                        int back = 0;
+                        if (pose < COUNT) {
+                            char c = over(pose, x / dot, y / dot);
+                            if (c != '.') back = c == '_' ? front : inks[INKS.indexOf(c)];
+                        }
+                        if ((front & 0xff) != 0) into.drawPixel(n * cell + x, y, front);
+                        if ((back & 0xff) != 0) into.drawPixel(n * cell + x, cell + y, back);
+                        if ((front & 0xff) != 0 && Hands.fist(n, x / dot, y / dot)) into.drawPixel(n * cell + x, cell * 2 + y, front);
                     }
                 }
             }
             made = new Texture(into);
             made.setFilter(sheet.texture.getMinFilter(), sheet.texture.getMagFilter());
-            for (int n = 0; n < COUNT; n++) backs[n] = new TextureRegion(made, n * cell, 0, cell, cell);
+            for (int n = 0; n < Hands.COUNT; n++) {
+                int pose = n == Hands.PLAIN_BLOW ? Hands.BLOW : n;
+                this.fronts[n] = new TextureRegion(made, n * cell, 0, cell, cell);
+                if (pose < COUNT) backs[n] = new TextureRegion(made, n * cell, cell, cell, cell);
+                if (n < Hands.POSES) fists[n] = new TextureRegion(made, n * cell, cell * 2, cell, cell);
+            }
         } finally {
             fronts.dispose();
             if (into != null) into.dispose();
@@ -170,6 +208,8 @@ final class Backs {
     void dispose() {
         if (made != null) made.dispose();
         made = madeFrom = null;
+        java.util.Arrays.fill(fronts, null);
         java.util.Arrays.fill(backs, null);
+        java.util.Arrays.fill(fists, null);
     }
 }

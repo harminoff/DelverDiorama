@@ -235,13 +235,14 @@ public final class Main implements Runnable {
         world.animate = settings.buildAnimation;
         world.keep = settings.keepBehind;
         world.stub = settings.nearWalls;
-        world.seeThrough = settings.seeThroughWalls;
+        world.standWalls = settings.standingWalls;
         world.shading = settings.terrainShading;
         world.tints = settings.heightTints;
         world.figures = settings.figureLight;
         veil.shadowless = settings.figureLight;
         world.feel = settings.hitFlash ? feel : null;
         world.lids = veil.lids;
+        world.standers = veil.drawn;
         world.veil = veil;
         world.shape = veil.shape;
         controls.autoAim = settings.autoAim;
@@ -281,6 +282,7 @@ public final class Main implements Runnable {
         top.climbing = controls.onLadder && !game.player.isOnFloor;
         sight.update(game.level, game.player);
         controls.aim(game, top, logic, sight);
+        if (playing) world.arm(game.level, game.player, controls);
         float dt = Math.min(Gdx.graphics.getDeltaTime(), 0.1f);
         if (playing) lead(dt);
         feel.update(game.level, game.player, sight, controls.eager > 0f, controls.faceX * top.rightX + controls.faceY * top.rightY,
@@ -467,6 +469,7 @@ public final class Main implements Runnable {
             @Override
             public void run() {
                 Game game = Game.instance;
+                veil.fade = settings.standingWalls && (world.hide & 33554432) == 0;
                 if (on && game != null) veil.drop(game.level, game.player, sight, top, settings.hideUnseen, settings.clearOverhead);
                 top.lid = on && game != null ? veil.lowest : Float.NaN;
             }

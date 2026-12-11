@@ -60,6 +60,22 @@ final class Lintels {
     private float[] kept = new float[0];
     private int changed;
 
+    /**
+     * Rock whose own faces are left out too: a pillar or a thin wall the window in the near walls has come to
+     * (see World.standing), which this view draws itself there, clear in the window as the game's own faces
+     * cannot be. For the time of the building such a tile is rock that has no faces, as the game has it for
+     * rock under the open sky: the tiles round it make no wall towards it, and the light is stopped by it as
+     * ever. Wanted, and as the pieces now stand.
+     */
+    private boolean[] wanted = new boolean[0], made = new boolean[0], mark = new boolean[0];
+    private int[] wantedList = new int[0], madeList = new int[0];
+    private int wantedCount, madeCount;
+    private Level facesOf;
+    private Tile faceless;
+    private int[] swapAt = new int[0];
+    private Tile[] swapWas = new Tile[0];
+    private int swapped;
+
     private Level of;
     private Array<WorldChunk> pieces;
     /** The pieces of the level built here: TRUE without the rock over low ways, FALSE as the game builds them. */
@@ -76,6 +92,7 @@ final class Lintels {
     boolean failed;
     /** For the dev tools. */
     int lastBuilt;
+    int builds;
     float lastMillis;
 
     /**
@@ -96,6 +113,7 @@ final class Lintels {
                 of = level;
                 touched = false;
                 active = false;
+                forget();
             }
             if (now == null || level == null || level.isDirty || renderer.loadedLevel != level
                     || level instanceof OverworldLevel || renderer.editorIsRendering || level.tiles == null) {
@@ -107,6 +125,7 @@ final class Lintels {
             if (!want && !touched) return;
             if (want) storeys(level, renderer, cut);
             todo.clear();
+            boolean theirs = false;
             for (int i = 0; i < now.size; i++) {
                 WorldChunk piece = now.get(i);
                 if (piece == null) continue;
@@ -114,6 +133,7 @@ final class Lintels {
                     // The game builds this one again in a moment, as the level is: here, then, in the next frame.
                     if (want) state.remove(piece);
                     else state.put(piece, Boolean.FALSE);
+                    theirs = true;
                     continue;
                 }
                 Boolean is = state.get(piece);
@@ -125,6 +145,9 @@ final class Lintels {
             if (want) touched = true;
             else touched = false;
             active = want && cornersOf == level;
+            // The pieces now stand as wanted, but for one the game is building itself: with all its faces.
+            if (!want) noneMade();
+            else if (!theirs) allMade();
         } catch (Throwable wrong) {
             fail(wrong);
         }
@@ -217,8 +240,111 @@ final class Lintels {
         }
         lastBuilt = todo.size;
         lastMillis = (System.nanoTime() - from) / 1000000f;
+        builds += todo.size;
         todo.clear();
         if (wrong != null) fail(wrong);
+    }
+
+    private void forget() {
+        Arrays.fill(wanted, false);
+        Arrays.fill(made, false);
+        wantedCount = 0;
+        madeCount = 0;
+        facesOf = null;
+    }
+
+    private void noneMade() {
+        for (int n = 0; n < madeCount; n++) if (madeList[n] < made.length) made[madeList[n]] = false;
+        madeCount = 0;
+    }
+
+    private void allMade() {
+        noneMade();
+        if (madeList.length < wantedCount) madeList = new int[wantedList.length];
+        for (int n = 0; n < wantedCount; n++) {
+            madeList[n] = wantedList[n];
+            made[wantedList[n]] = true;
+        }
+        madeCount = wantedCount;
+    }
+
+    /**
+     * Which rock is to be without its own faces from now on: tiles as x + y * the level's width. The pieces
+     * such a tile's faces are in are built again when the level's shape is next seen to, before the game next
+     * draws the world.
+     */
+    void faceless(Level level, int[] tiles, int count) {
+        if (failed || level == null || level != of || pieces == null) return;
+        try {
+            int w = level.width, h = level.height;
+            if (facesOf != level || wanted.length != w * h) {
+                wanted = new boolean[w * h];
+                made = new boolean[w * h];
+                mark = new boolean[w * h];
+                wantedCount = 0;
+                madeCount = 0;
+                facesOf = level;
+            }
+            GlRenderer renderer = GameManager.renderer;
+            if (renderer == null) return;
+            for (int n = 0; n < count; n++) if (tiles[n] >= 0 && tiles[n] < w * h) mark[tiles[n]] = true;
+            // Those no longer wanted, then the new ones: the pieces round either are built again.
+            for (int n = 0; n < wantedCount; n++) {
+                int i = wantedList[n];
+                if (mark[i]) continue;
+                stale(renderer, i, w);
+                wanted[i] = false;
+            }
+            if (wantedList.length < count) wantedList = new int[Math.max(16, count * 2)];
+            wantedCount = 0;
+            for (int n = 0; n < count; n++) {
+                int i = tiles[n];
+                if (i < 0 || i >= w * h || !mark[i]) continue;
+                mark[i] = false;
+                if (!wanted[i]) {
+                    stale(renderer, i, w);
+                    wanted[i] = true;
+                }
+                wantedList[wantedCount++] = i;
+            }
+        } catch (Throwable wrong) {
+            fail(wrong);
+        }
+    }
+
+    /** The pieces round a tile are no longer as wanted. */
+    private void stale(GlRenderer renderer, int i, int w) {
+        int x = i % w, y = i / w;
+        for (int b = -1; b <= 1; b++) {
+            for (int a = -1; a <= 1; a++) {
+                WorldChunk piece = renderer.GetWorldChunkAt(x + a, y + b);
+                if (piece != null) state.remove(piece);
+            }
+        }
+    }
+
+    /** Whether the rock at x, y is to be without its faces. */
+    boolean wants(int x, int y) {
+        if (failed || facesOf == null || x < 0 || y < 0 || x >= facesOf.width || y >= facesOf.height) return false;
+        int i = x + y * facesOf.width;
+        return i < wanted.length && wanted[i];
+    }
+
+    /** Whether the rock at x, y is without its own faces in the level's shape as it is built now. */
+    boolean bare(int x, int y) {
+        if (!active || facesOf == null || facesOf != of || x < 0 || y < 0 || x >= facesOf.width || y >= facesOf.height) return false;
+        int i = x + y * facesOf.width;
+        return i < made.length && made[i];
+    }
+
+    /**
+     * Has a piece built again here, when the level's shape is next seen to: false if that is not in this's
+     * hands, and the game is to be told to do it.
+     */
+    boolean again(WorldChunk piece) {
+        if (failed || !active || piece == null || !piece.hasBuilt) return false;
+        state.remove(piece);
+        return true;
     }
 
     private void fail(Throwable wrong) {
@@ -226,6 +352,7 @@ final class Lintels {
         active = false;
         state.clear();
         todo.clear();
+        forget();
         System.out.println("[Delver Diorama] the rock over low ways stays in the picture: " + wrong);
         try {
             if (of != null) lower(of);
@@ -307,6 +434,28 @@ final class Lintels {
             corner[x + (y + 1) * across] = t.getSECeilHeight();
             corner[x + 1 + (y + 1) * across] = t.getSWCeilHeight();
         }
+        // Last, the rock that is to have no faces: rock still, with the game's own mark of rock no wall is made
+        // towards. Another tile stands in its place for as long, so that the level's own is never touched.
+        if (facesOf != level || wantedCount == 0) return;
+        if (faceless == null) {
+            faceless = Tile.NewSolidTile();
+            faceless.drawWalls = false;
+        }
+        if (swapAt.length < wantedCount) {
+            swapAt = new int[wantedList.length];
+            swapWas = new Tile[wantedList.length];
+        }
+        for (int n = 0; n < wantedCount; n++) {
+            int i = wantedList[n];
+            if (i < 0 || i >= w * h) continue;
+            Tile t = tiles[i];
+            // Open by now, a wall the player has broken through: left as it is.
+            if (t != null && !t.IsSolid()) continue;
+            swapAt[swapped] = i;
+            swapWas[swapped] = t;
+            swapped++;
+            tiles[i] = faceless;
+        }
     }
 
     private float lift(int at, float to) {
@@ -326,6 +475,11 @@ final class Lintels {
             t.ceilSlopeNW = kept[k + 2];
             t.ceilSlopeSE = kept[k + 3];
             t.ceilSlopeSW = kept[k + 4];
+        }
+        while (swapped > 0) {
+            swapped--;
+            tiles[swapAt[swapped]] = swapWas[swapped];
+            swapWas[swapped] = null;
         }
     }
 

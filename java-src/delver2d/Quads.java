@@ -16,8 +16,12 @@ final class Quads {
     private static final int MAX = 1024, SIZE = 6;
     private final float[] vertices = new float[MAX * 4 * SIZE];
     private Mesh mesh;
-    private ShaderProgram shader, outline, strong;
-    private boolean flat, lit;
+    private ShaderProgram shader, outline, strong, pierced;
+    private boolean flat, lit, windowed, unpierced;
+    /** The windows: for each, where it is in the picture (x and y from -1 to 1), how far it reaches, how solid its middle is. */
+    static final int WINDOWS = 12;
+    private final float[] windows = new float[WINDOWS * 4];
+    private float wide = 1f;
     private Texture texture;
     private int count;
     private final Matrix4 matrix = new Matrix4();
@@ -65,6 +69,40 @@ final class Quads {
         return lit;
     }
 
+    /**
+     * From now on, until the next begin, what is drawn is clearer round some places in the picture, the more
+     * the nearer to one: windows on who stands behind it. Four numbers a window (see above), a reach of nothing
+     * for one that is not there; and how wide the picture is for its height. False if that cannot be done.
+     */
+    boolean windows(float[] four, float aspect) {
+        flush();
+        if (mesh == null) make();
+        if (pierced == null && !unpierced) {
+            String each = "attribute vec4 a_position;\nattribute vec4 a_color;\nattribute vec2 a_texCoord0;\nuniform mat4 u_projTrans;\n"
+                    + "varying vec4 v_color;\nvarying vec2 v_at;\nvarying vec4 v_where;\nvoid main() {\n  v_color = a_color;\n  v_color.a = v_color.a * (255.0 / 254.0);\n"
+                    + "  v_at = a_texCoord0;\n  gl_Position = u_projTrans * a_position;\n  v_where = gl_Position;\n}\n";
+            String holed = "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_color;\nvarying vec2 v_at;\nvarying vec4 v_where;\n"
+                    + "uniform sampler2D u_texture;\nuniform vec4 u_window[" + WINDOWS + "];\nuniform float u_wide;\n"
+                    + "void main() {\n  vec4 c = v_color * texture2D(u_texture, v_at);\n  vec2 here = v_where.xy / v_where.w;\n  float solid = 1.0;\n"
+                    + "  for (int i = 0; i < " + WINDOWS + "; i++) {\n    vec4 w = u_window[i];\n    if (w.z > 0.0) {\n"
+                    + "      vec2 off = (here - w.xy) * vec2(u_wide, 1.0);\n"
+                    + "      solid = min(solid, mix(w.w, 1.0, smoothstep(0.45, 1.0, length(off) / w.z)));\n    }\n  }\n"
+                    + "  gl_FragColor = vec4(c.rgb, c.a * solid);\n}\n";
+            pierced = new ShaderProgram(each, holed);
+            if (!pierced.isCompiled()) {
+                System.out.println("[Delver Diorama] no windows in the near walls: " + pierced.getLog());
+                pierced.dispose();
+                pierced = null;
+                unpierced = true;
+            }
+        }
+        if (pierced == null) return false;
+        System.arraycopy(four, 0, windows, 0, windows.length);
+        wide = aspect;
+        windowed = true;
+        return true;
+    }
+
     /** From now on pictures are filled with their tint alone, in their own outline. False if that cannot be done. */
     boolean flat(boolean on) {
         flush();
@@ -77,7 +115,7 @@ final class Quads {
         matrix.set(projectionView);
         texture = null;
         count = 0;
-        flat = lit = false;
+        flat = lit = windowed = false;
     }
 
     /** A level-aligned square piece: x and y are the level's, h the height. North (smaller y) is the region's top. */
@@ -226,10 +264,14 @@ final class Quads {
         }
         Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0);
         texture.bind();
-        ShaderProgram with = flat ? outline : lit ? strong : shader;
+        ShaderProgram with = windowed ? pierced : flat ? outline : lit ? strong : shader;
         with.begin();
         with.setUniformMatrix("u_projTrans", matrix);
         with.setUniformi("u_texture", 0);
+        if (windowed) {
+            with.setUniform4fv("u_window[0]", windows, 0, windows.length);
+            with.setUniformf("u_wide", wide);
+        }
         mesh.setVertices(vertices, 0, count * 4 * SIZE);
         mesh.render(with, GL20.GL_TRIANGLES, 0, count * 6);
         with.end();
@@ -249,6 +291,7 @@ final class Quads {
         if (mesh != null) mesh.dispose();
         if (shader != null) shader.dispose();
         if (outline != null) outline.dispose();
+        if (pierced != null) pierced.dispose();
         if (strong != null) strong.dispose();
         mesh = null;
         shader = null;

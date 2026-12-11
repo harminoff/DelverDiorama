@@ -74,7 +74,7 @@ final class Veil {
     private final Array<Light> glows = new Array<Light>(true, 16);
     private final Array<Entity.HaloMode> glowModes = new Array<Entity.HaloMode>(true, 16);
     private final com.badlogic.gdx.utils.BooleanArray glowHad = new com.badlogic.gdx.utils.BooleanArray(true, 16);
-    /** The decks (bridges, platforms) in the places the player knows: where cut away, the mod draws them as glass. */
+    /** The decks (bridges, platforms) in the places the player knows: where cut away, the mod draws them itself. */
     final Array<Entity> lids = new Array<Entity>(false, 32);
     /** The underside of the lowest deck between the camera and the player, or NaN: the world is cut off under it. */
     float lowest = Float.NaN;
@@ -92,6 +92,22 @@ final class Veil {
     private boolean fixedForGood;
     /** Builds the level's shape again without the rock over low ways through, and so without those things too. */
     final Lintels shape = new Lintels();
+
+    /**
+     * Whether what stands on the floor like a wall (an arch, a pillar, stones piled against a wall) is clear
+     * round the player as the near walls are. The game builds such things into the level's shape, where nothing
+     * of them can be made clear; so those the window is on are taken out of that shape, as the things fixed
+     * high on walls are, and the mod draws them itself with the window in them. The rest stay the game's.
+     */
+    boolean fade;
+    /** All of them in the level, those taken out right now, and those the mod is to draw this frame. */
+    private final Array<Entity> standers = new Array<Entity>(false, 32), taken = new Array<Entity>(false, 8);
+    final Array<Entity> drawn = new Array<Entity>(false, 8);
+    /** Those just put back, drawn here a frame or two more: until the game has built them in again. */
+    private final Array<Entity> leaving = new Array<Entity>(false, 8);
+    private final com.badlogic.gdx.utils.IntArray leavingFor = new com.badlogic.gdx.utils.IntArray(8);
+    /** How near the window a thing is taken out, in tiles beside the player; and how much further off it is put back. */
+    private static final float BESIDE = 2.3f, LINGER = 0.9f;
 
     private Sight sight;
     private Player p;
@@ -180,10 +196,13 @@ final class Veil {
             } else if (!seen && !sight.remembered(x, y) && !sight.wallKnown(x, y)) {
                 // Where the player has never looked there is only dark, whatever the settings say.
                 hide = true;
-            } else if (clear && deck(e)) {
+            } else if (deck(e)) {
                 hide = false;
                 lids.add(e);
-                if (covers(e)) lowest = Float.isNaN(lowest) ? e.z - 0.5f : Math.min(lowest, e.z - 0.5f);
+                if (clear && covers(e)) {
+                    float under = e.z - 0.5f + hang(e);
+                    lowest = Float.isNaN(lowest) ? under : Math.min(lowest, under);
+                }
             } else if (!seen && e instanceof Actor) {
                 // What stands still is remembered where it was seen; what moves is only ever seen.
                 hide = unseen;
@@ -207,6 +226,11 @@ final class Veil {
         }
     }
 
+    /** For the dev tools: how a deck stands with what this does. */
+    String told(Entity e) {
+        return "\"hid\":" + hid.contains(e) + ",\"loose\":" + loose.contains(e, true) + ",\"out\":" + out + ",\"unfixed\":" + unfixed + ",\"forGood\":" + fixedForGood + ",\"shape\":\"" + (shape.active ? "active" : shape.failed ? "failed" : "off") + "\"";
+    }
+
     /** Whether a thing is in this frame's picture, as far as it is up to this: what is built into the level cannot be hidden. */
     boolean shows(Entity e) {
         if (!hid.contains(e)) return true;
@@ -220,6 +244,10 @@ final class Veil {
             if (looseOf != level) {
                 // The shape of the level before this one went with that level.
                 loose.clear();
+                standers.clear();
+                taken.clear();
+                leaving.clear();
+                leavingFor.clear();
                 looseOf = level;
                 out = false;
                 Array<Entity> fixed = level.static_entities;
@@ -227,13 +255,20 @@ final class Veil {
                     Entity e = fixed.get(i);
                     if (e == null || e.getClass() != Model.class || e.collision == null || !(e.drawable instanceof DrawableMesh)) continue;
                     DrawableMesh mesh = (DrawableMesh) e.drawable;
-                    if (mesh.isStaticMesh && !mesh.bakeLighting && hung(e)) loose.add(e);
+                    // Not a bridge or a platform: that is never hidden, and what is taken out of the level's
+                    // shape the game does not draw at all (it marks a thing as built in again each time it
+                    // comes to draw it), so a bridge would be gone from under the player's feet.
+                    if (!mesh.isStaticMesh || mesh.bakeLighting || deck(e)) continue;
+                    if (hung(e)) loose.add(e);
+                    else if (!Crowns.treeName(mesh.meshFile)) standers.add(e);
                 }
             }
-            if (loose.size == 0) return;
+            stand(level);
+            if (loose.size == 0 && taken.size == 0) return;
             for (int i = 0; i < loose.size; i++) ((DrawableMesh) loose.get(i).drawable).isStaticMesh = false;
+            for (int i = 0; i < taken.size; i++) ((DrawableMesh) taken.get(i).drawable).isStaticMesh = false;
             unfixed = true;
-            if (!out) {
+            if (loose.size > 0 && !out) {
                 // The level's shape is built again right after this anyway, unless that has gone wrong.
                 if (shape.failed) rebuild();
                 out = true;
@@ -241,8 +276,110 @@ final class Veil {
         } catch (Throwable wrong) {
             fixedForGood = true;
             fix();
+            release();
             System.out.println("[Delver Diorama] pipes over the player's head stay in the picture: " + wrong);
         }
+    }
+
+    /** Takes out of the level's shape the standing things the window has come to, and puts back those it has left. */
+    private void stand(Level level) {
+        drawn.clear();
+        for (int i = leaving.size - 1; i >= 0; i--) {
+            int frames = leavingFor.get(i) - 1;
+            if (frames <= 0) {
+                leaving.removeIndex(i);
+                leavingFor.removeIndex(i);
+            } else {
+                leavingFor.set(i, frames);
+            }
+        }
+        if (!fade) {
+            release();
+        } else {
+            for (int i = 0; i < standers.size; i++) {
+                Entity e = standers.get(i);
+                if (Math.abs(e.x - p.x) > 9f || Math.abs(e.y - p.y) > 9f) {
+                    if (taken.removeValue(e, true)) left(e);
+                    continue;
+                }
+                boolean is = taken.contains(e, true), now = before(e, is ? LINGER : 0f);
+                if (now == is) continue;
+                if (now) {
+                    taken.add(e);
+                    int gone = leaving.indexOf(e, true);
+                    if (gone >= 0) {
+                        leaving.removeIndex(gone);
+                        leavingFor.removeIndex(gone);
+                    }
+                    again(e);
+                } else {
+                    taken.removeValue(e, true);
+                    left(e);
+                }
+            }
+        }
+        drawn.addAll(taken);
+        drawn.addAll(leaving);
+    }
+
+    private void left(Entity e) {
+        ((DrawableMesh) e.drawable).isStaticMesh = true;
+        leaving.add(e);
+        leavingFor.add(3);
+        again(e);
+    }
+
+    /** Puts them all back: the window in the walls is off, or the mod is. */
+    private void release() {
+        for (int i = 0; i < taken.size; i++) {
+            Entity e = taken.get(i);
+            if (e.drawable instanceof DrawableMesh) ((DrawableMesh) e.drawable).isStaticMesh = true;
+            try {
+                again(e);
+            } catch (RuntimeException gone) {
+                // The level it was of is gone, and its shape with it.
+            }
+        }
+        taken.clear();
+    }
+
+    /** Has the game build again, when it next draws the world, the piece of the level a thing is in. */
+    private void again(Entity e) {
+        if (GameManager.renderer == null) return;
+        WorldChunk piece = GameManager.renderer.GetWorldChunkAt((int) Math.floor(e.x), (int) Math.floor(e.y));
+        // Built again in this same frame where the level's shape is built here: left to the game, the piece
+        // would be in the picture for a frame as the game builds it, with the rock over its low ways.
+        if (piece != null && piece.hasBuilt && !shape.again(piece)) piece.refresh();
+    }
+
+    /** How high each shape goes over its own foot: worked out once a shape. */
+    private final java.util.IdentityHashMap<com.badlogic.gdx.graphics.Mesh, Float> talls = new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Mesh, Float>();
+
+    /**
+     * Whether a thing that stands like a wall is where the window in the near walls is: in a place the player
+     * knows, tall enough to hide someone, and before the player as the camera looks, or beside them.
+     */
+    private boolean before(Entity e, float more) {
+        DrawableMesh d = (DrawableMesh) e.drawable;
+        com.badlogic.gdx.graphics.Mesh shape = d.loadedMesh;
+        if (shape == null) return false;
+        Float tall = talls.get(shape);
+        if (tall == null) {
+            try {
+                shape.calculateBoundingBox(box);
+                tall = box.max.y;
+            } catch (RuntimeException shapeless) {
+                tall = 0f;
+            }
+            talls.put(shape, tall);
+        }
+        float foot = e.z - 0.5f, high = Math.min(cutAt, foot + tall * d.scale) - Math.max(foot, p.z - 0.5f);
+        if (high < 0.7f) return false;
+        int x = (int) Math.floor(e.x), y = (int) Math.floor(e.y);
+        if (!sight.visible(x, y) && !sight.remembered(x, y) && !sight.wallKnown(x, y)) return false;
+        float dx = e.x - p.x, dy = e.y - p.y, wide = Math.max(0.5f, Math.max(e.collision.x, e.collision.y));
+        float along = -(dx * upX + dy * upY), across = Math.abs(dx * rightX + dy * rightY);
+        return across < BESIDE + wide + more && along > -0.3f - more && along < high * slope + BESIDE + wide + more;
     }
 
     /** Takes that mark off again: outside the frame's drawing everything is as the game left it. */
@@ -253,11 +390,17 @@ final class Veil {
             Entity e = loose.get(i);
             if (e.drawable instanceof DrawableMesh) ((DrawableMesh) e.drawable).isStaticMesh = true;
         }
+        for (int i = 0; i < taken.size; i++) {
+            Entity e = taken.get(i);
+            if (e.drawable instanceof DrawableMesh) ((DrawableMesh) e.drawable).isStaticMesh = true;
+        }
     }
 
     /** The mod is switched off, or is not to clear overhead things: the level's shape is built with them again. */
     void rest() {
         fix();
+        release();
+        drawn.clear();
         Level level = Game.instance == null ? null : Game.instance.level;
         shape.tend(level, false, Float.NaN);
         if (!out) return;
@@ -318,6 +461,31 @@ final class Veil {
     static boolean deck(Entity e) {
         return e.getClass() == Model.class && e.isSolid && e.collision != null
                 && e.collision.z <= 0.3f && e.collision.x >= 0.4f && e.collision.y >= 0.4f;
+    }
+
+    /** How far each shape goes down under its own foot: worked out once a shape. */
+    private final java.util.IdentityHashMap<com.badlogic.gdx.graphics.Mesh, Float> hangs = new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Mesh, Float>();
+    private final com.badlogic.gdx.math.collision.BoundingBox box = new com.badlogic.gdx.math.collision.BoundingBox();
+
+    /**
+     * How far a deck's shape hangs under the box the game gives it to stand on, as a number under zero: the
+     * beams under a bridge's boards. The world is cut off under those too, or they are left over the player.
+     */
+    private float hang(Entity e) {
+        if (!(e.drawable instanceof DrawableMesh)) return 0f;
+        com.badlogic.gdx.graphics.Mesh shape = ((DrawableMesh) e.drawable).loadedMesh;
+        if (shape == null) return 0f;
+        Float low = hangs.get(shape);
+        if (low == null) {
+            try {
+                shape.calculateBoundingBox(box);
+                low = Math.max(-1f, Math.min(0f, box.min.y));
+            } catch (RuntimeException shapeless) {
+                low = 0f;
+            }
+            hangs.put(shape, low);
+        }
+        return low * (e.scale > 0f ? e.scale : 1f);
     }
 
     private static final int[] SIDE_X = {0, 0, 1, -1}, SIDE_Y = {1, -1, 0, 0};

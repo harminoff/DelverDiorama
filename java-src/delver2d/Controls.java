@@ -74,6 +74,10 @@ final class Controls implements InputProcessor {
     float markX, markY, markSize;
     private final Vector3 aim = new Vector3(0f, 0f, 1f);
     private final Vector3 low = new Vector3(), high = new Vector3();
+    /** Where on the level a shot is meant to pass: the thing aimed at, else the place the cursor is on. */
+    float shotX, shotY;
+    /** The monster a shot is meant for, if the cursor or the pad has picked one. */
+    Entity shotFor;
     /** Above zero while and just after the player attacks: aiming then goes before using. */
     float eager;
     /** The player's setting. */
@@ -488,6 +492,9 @@ final class Controls implements InputProcessor {
         } else {
             aim.set(faceX, 0f, faceY);
         }
+        shotX = target != null ? tx : levelX;
+        shotY = target != null ? ty : levelY;
+        shotFor = target instanceof Monster ? target : null;
         aim.nor();
         if (Math.abs(aim.y) > 0.96f) {
             // Straight down or up would leave the camera without a side: lean it a little the way the player faces.

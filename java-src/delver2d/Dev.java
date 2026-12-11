@@ -49,6 +49,7 @@ final class Dev {
     static void start(Main owner) {
         if (!"1".equals(System.getenv("DELVER2D_DEV"))) return;
         main = owner;
+        World.devShots = true;
         try {
             int port = 47833;
             String wanted = System.getenv("DELVER2D_DEV_PORT");
@@ -184,11 +185,13 @@ final class Dev {
                         .append(",\"level\":\"").append(String.valueOf(game.level.levelName).replace('"', '\'')).append('"')
                         .append(",\"size\":[").append(game.level.width).append(',').append(game.level.height).append(']')
                         .append(",\"fliers\":").append(m.world.fliersDrawn).append(",\"darkBoxes\":").append(m.world.darkBoxes).append(",\"stencil\":").append(m.world.stencilBits)
+                        .append(",\"facing\":").append(m.world.facing()).append(",\"shot\":").append(m.world.shot).append(",\"shotNow\":").append(m.world.shotNow()).append(",\"armed\":").append(m.world.armed())
+                        .append(",\"heldAt\":").append(p.GetHeldItem() == null ? "null" : "[" + (p.GetHeldItem().x - p.x) + "," + (p.GetHeldItem().y - p.y) + "," + (p.GetHeldItem().z - p.z) + "]")
                         .append(",\"cursor\":[").append(m.controls.cursorX).append(',').append(m.controls.cursorY).append(']')
                         .append(",\"cursorLevel\":[").append(m.controls.levelX).append(',').append(m.controls.levelY).append(']')
                         .append(",\"target\":\"").append(m.controls.target == null ? "" : m.controls.target.getClass().getSimpleName()).append('"')
                         .append(",\"visibleTiles\":").append(m.sight.visibleCount)
-                        .append(",\"arrows\":").append(m.hud.arrowsLast).append(",\"veiled\":").append(m.veil.lastCount).append(",\"cleared\":").append(m.veil.lastCleared).append(",\"lids\":").append(m.veil.lids.size).append(",\"lowest\":\"").append(m.veil.lowest).append("\",\"cut\":").append(m.top.cutHeight).append(",\"veilBroken\":").append(m.veil.broken).append(",\"locked\":").append(m.controls.locked).append(",\"walls\":").append(m.world.drawnWalls).append(",\"dark\":").append(m.world.drawnDark)
+                        .append(",\"arrows\":").append(m.hud.arrowsLast).append(",\"veiled\":").append(m.veil.lastCount).append(",\"cleared\":").append(m.veil.lastCleared).append(",\"lids\":").append(m.veil.lids.size).append(",\"stood\":").append(m.world.stoodWalls).append(",\"standers\":").append(m.world.drawnStanders).append(",\"faceless\":").append(m.world.drawnFaceless).append(",\"shapeMs\":").append(m.veil.shape.lastMillis).append(",\"shapeBuilt\":").append(m.veil.shape.builds).append(",\"standersTold\":[").append(m.world.told).append("]").append(",\"decks\":").append(m.world.drawnDecks).append(",\"lowest\":\"").append(m.veil.lowest).append("\",\"cut\":").append(m.top.cutHeight).append(",\"veilBroken\":").append(m.veil.broken).append(",\"locked\":").append(m.controls.locked).append(",\"walls\":").append(m.world.drawnWalls).append(",\"dark\":").append(m.world.drawnDark)
                         .append(",\"tilesHigh\":").append(m.top == null ? 0f : m.top.tilesHigh)
                         .append(",\"use\":\"").append(Game.useMessage.toString(" | ")).append('"')
                         .append(",\"ladder\":\"").append(m.controls.ladderDebug(p)).append('"')
@@ -200,6 +203,54 @@ final class Dev {
         if (!playing) return "{\"error\":\"not in a game\"}";
         final Player p = game.player;
 
+        if (path.equals("/give")) {
+            // A thing of the game's by its name, into the pack and the hand: /give?name=longsword. With no name, their names.
+            com.interrupt.managers.ItemManager things = Game.GetItemManager();
+            java.util.HashMap<String, Item> all = new HashMap<String, Item>();
+            if (things.itemsByName != null) all.putAll(things.itemsByName);
+            java.util.List<Iterable<? extends Item>> lists = new java.util.ArrayList<Iterable<? extends Item>>();
+            lists.add(things.unique);
+            lists.add(things.wands);
+            lists.add(things.potions);
+            lists.add(things.food);
+            lists.add(things.scrolls);
+            lists.add(things.decorations);
+            lists.add(things.junk);
+            if (things.melee != null) lists.addAll(things.melee.values());
+            if (things.ranged != null) lists.addAll(things.ranged.values());
+            if (things.armor != null) lists.addAll(things.armor.values());
+            for (Iterable<? extends Item> list : lists) {
+                if (list == null) continue;
+                for (Item one : list) if (one != null && one.name != null && !all.containsKey(one.name)) all.put(one.name, one);
+            }
+            String wanted = ask.get("name");
+            if (wanted == null) {
+                StringBuilder s = new StringBuilder("[");
+                for (Map.Entry<String, Item> one : all.entrySet()) {
+                    s.append(s.length() > 1 ? "," : "").append('"').append(one.getKey().replace('"', '\'')).append(" (")
+                            .append(one.getValue().getClass().getSimpleName()).append(")\"");
+                }
+                return s.append(']').toString();
+            }
+            Item found = null;
+            for (Map.Entry<String, Item> one : all.entrySet()) {
+                if (one.getKey().equalsIgnoreCase(wanted)) found = one.getValue();
+            }
+            if (found == null) return "{\"error\":\"no such thing\"}";
+            Item made = com.interrupt.managers.ItemManager.Copy(found.getClass(), found);
+            // The pack is not let run over: what was held makes room.
+            Item was = p.GetHeldItem();
+            if (was != null && !p.hasFreeInventorySpace()) p.removeFromInventory(was);
+            if (!p.addToInventory(made)) return "{\"error\":\"no room\"}";
+            p.equip(made);
+            return "{\"held\":\"" + (p.GetHeldItem() == null ? "" : p.GetHeldItem().GetName().replace('"', '\''))
+                    + "\",\"off\":\"" + (p.GetHeldOffhandItem() == null ? "" : p.GetHeldOffhandItem().GetName().replace('"', '\'')) + "\"}";
+        }
+        if (path.equals("/pose")) {
+            // One of the player's pictures held still, to see what is in their hands in it: /pose?f=54, and /pose to let go.
+            World.devPose = (int) number(ask, "f", -1f);
+            return "{\"pose\":" + World.devPose + "}";
+        }
         if (path.equals("/descend")) {
             if (game.level.down == null) return "{\"error\":\"no way down\"}";
             game.level.down.changeLevel(game.level);
@@ -494,6 +545,31 @@ final class Dev {
             p.hp = p.getMaxHp();
             return "{\"hp\":" + p.hp + "}";
         }
+        if (path.equals("/decks")) {
+            // The bridges and platforms the mod knows of, and how the game stands with each.
+            StringBuilder s = new StringBuilder("[");
+            for (int i = 0; i < m.veil.lids.size; i++) {
+                Entity e = m.veil.lids.get(i);
+                com.interrupt.dungeoneer.gfx.drawables.DrawableMesh d = (com.interrupt.dungeoneer.gfx.drawables.DrawableMesh) e.drawable;
+                com.interrupt.dungeoneer.gfx.WorldChunk piece = com.interrupt.dungeoneer.GameManager.renderer.GetWorldChunkAt((int) Math.floor(e.x), (int) Math.floor(e.y));
+                boolean inPiece = false, seen = false;
+                try {
+                    java.lang.reflect.Field f = com.interrupt.dungeoneer.gfx.WorldChunk.class.getDeclaredField("entities");
+                    f.setAccessible(true);
+                    inPiece = piece != null && ((Array) f.get(piece)).contains(e, true);
+                    seen = d.isInFrustrum(com.interrupt.dungeoneer.GameManager.renderer.camera);
+                } catch (Exception no) {
+                    s.append("\"").append(no).append("\",");
+                }
+                if (i > 0) s.append(",\n");
+                s.append("{\"x\":").append(e.x).append(",\"y\":").append(e.y).append(",\"z\":").append(e.z).append(",\"hidden\":").append(e.hidden)
+                        .append(",\"static\":").append(d.isStaticMesh).append(",\"baked\":").append(d.bakeLighting).append(",\"inPiece\":").append(inPiece)
+                        .append(",\"pieceBuilt\":").append(piece != null && piece.hasBuilt).append(",\"pieceVisible\":").append(piece != null && piece.visible)
+                        .append(",\"inView\":").append(seen).append(",\"mesh\":").append(d.loadedMesh != null).append(",\"camera\":\"").append(com.interrupt.dungeoneer.GameManager.renderer.camera.getClass().getSimpleName())
+                        .append("\",").append(m.veil.told(e)).append('}');
+            }
+            return s.append(']').toString();
+        }
         if (path.equals("/near")) {
             float radius = number(ask, "r", 8f);
             String kind = ask.get("kind");
@@ -559,6 +635,7 @@ final class Dev {
                             .append(e instanceof com.interrupt.dungeoneer.entities.Door ? ",\"door\":\"" + ((com.interrupt.dungeoneer.entities.Door) e).doorState + "\"" : "")
                             .append(",\"solid\":").append(e.isSolid).append(",\"hidden\":").append(e.hidden).append(",\"active\":").append(e.isActive)
                             .append(",\"art\":\"").append(e.artType).append("\",\"atlas\":\"").append(e.spriteAtlas).append("\",\"tex\":").append(e.tex)
+                            .append(",\"far\":\"").append(e.drawDistance).append("\",\"tooFar\":").append(e.outOfDrawDistance)
                             .append(",\"yOff\":").append(e.yOffset).append(",\"scale\":").append(e.scale).append('}');
                 }
             }

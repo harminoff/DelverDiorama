@@ -29,7 +29,9 @@ final class Settings {
     float nearWalls = 0.3f;
     boolean autoAim = true, hideUnseen = true, buildAnimation = true;
     boolean healthBars = true, alertMarks = true, arrows = true, lightMeter = true, levelMarks = true, playerBar = true;
-    boolean clearOverhead = true, seeThroughWalls = true, terrainShading = true;
+    boolean clearOverhead = true, terrainShading = true;
+    /** The walls on the camera's side of a place stand as high as they are, with a window in them round you. */
+    boolean standingWalls = true;
     boolean tiltShift, hitFlash = true, heightTints = true, figureLight = true;
     /** How far the picture goes towards the cursor, and how much a blow throws it: 0 not at all, 1 usual, 2 the most. */
     float lookAhead = 1f, screenShake = 1f;
@@ -82,7 +84,7 @@ final class Settings {
             lightMeter = flag(read.get("lightmeter"), lightMeter);
             levelMarks = flag(read.get("levelmarks"), levelMarks);
             clearOverhead = flag(read.get("clearoverhead"), clearOverhead);
-            seeThroughWalls = flag(read.get("seethroughwalls"), seeThroughWalls);
+            standingWalls = flag(read.get("standingwalls"), standingWalls);
             terrainShading = flag(read.get("terrainshading"), terrainShading);
             tiltShift = flag(read.get("tiltshift"), tiltShift);
             heightTints = flag(read.get("heighttints"), heightTints);
@@ -92,7 +94,7 @@ final class Settings {
             hitFlash = flag(read.get("hitflash"), hitFlash);
             // A file from an older version of the mod has not got every line, or has lines for the views and
             // the lens there were once a choice of: it is written out whole.
-            if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || !read.containsKey("nearwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || read.containsKey("viewkey") || read.containsKey("view")) write(file);
+            if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || !read.containsKey("nearwalls") || !read.containsKey("standingwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || read.containsKey("viewkey") || read.containsKey("view") || read.containsKey("seethroughwalls")) write(file);
         } catch (Throwable unreadable) {
             System.out.println("[Delver Diorama] settings not read, defaults used: " + unreadable);
         }
@@ -144,7 +146,9 @@ final class Settings {
         s.append("buildAnimation = ").append(buildAnimation).append("\n");
         s.append("# How near you, in tiles, ground you cannot see any more stays and does not fall away: 3 or more, or 0 to keep all of it\n");
         s.append("keepBehind = ").append(keepBehind).append("\n");
-        s.append("# How high the walls nearest the camera stand over the floor they bound, in tiles: 0.3 usual, 0 flat, up to 0.8\n");
+        s.append("# The walls nearest the camera stand as high as they are, with a round window in them about you and about each monster you can see; false: they are only the low walls of nearWalls\n");
+        s.append("standingWalls = ").append(standingWalls).append("\n");
+        s.append("# How high the walls nearest the camera stand over the floor they bound where they are cut down (everywhere, or in the windows of standingWalls), in tiles: 0.3 usual, 0 flat, up to 0.8\n");
         s.append("nearWalls = ").append(nearWalls).append("\n");
         s.append("# A health bar over each monster that has been hurt\n");
         s.append("healthBars = ").append(healthBars).append("\n");
@@ -158,10 +162,8 @@ final class Settings {
         s.append("lightMeter = ").append(lightMeter).append("\n");
         s.append("# An arrowhead beside a monster that stands higher or lower than you\n");
         s.append("levelMarks = ").append(levelMarks).append("\n");
-        s.append("# Do not show vines, pipes and the like overhead (vines on back walls stay), nor the rock over low doorways and galleries, nor a bridge you are under\n");
+        s.append("# Do not show vines, pipes and the like overhead (vines on back walls stay), nor the rock over low doorways and galleries, and cut the world off under a bridge you are under\n");
         s.append("clearOverhead = ").append(clearOverhead).append("\n");
-        s.append("# Show the floor, and who stands on it, through a wall that is between the camera and you\n");
-        s.append("seeThroughWalls = ").append(seeThroughWalls).append("\n");
         s.append("# Shade walls by the way they face, darker towards their foot, lift the floor you can walk on a little, dim ground below your level, light the brink of a drop that faces away, and shade stairs step by step\n");
         s.append("terrainShading = ").append(terrainShading).append("\n");
         s.append("# Tint ground by its height against yours, in plain steps: cooler and darker below you, warmer and lighter above (needs terrainShading)\n");

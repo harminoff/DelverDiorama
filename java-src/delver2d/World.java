@@ -8,6 +8,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.ObjectSet;
 import com.badlogic.gdx.utils.NumberUtils;
 import com.interrupt.dungeoneer.GameManager;
 import com.interrupt.dungeoneer.entities.DirectionalEntity;
@@ -16,6 +17,12 @@ import com.interrupt.dungeoneer.entities.Item;
 import com.interrupt.dungeoneer.entities.Ladder;
 import com.interrupt.dungeoneer.entities.Monster;
 import com.interrupt.dungeoneer.entities.Player;
+import com.interrupt.dungeoneer.entities.items.Bow;
+import com.interrupt.dungeoneer.entities.items.Gun;
+import com.interrupt.dungeoneer.entities.items.Sword;
+import com.interrupt.dungeoneer.entities.items.Wand;
+import com.interrupt.dungeoneer.entities.items.Weapon;
+import com.interrupt.dungeoneer.entities.projectiles.Missile;
 import com.interrupt.dungeoneer.entities.projectiles.Projectile;
 import com.interrupt.dungeoneer.game.Game;
 import com.interrupt.dungeoneer.game.Level;
@@ -35,9 +42,10 @@ import java.util.HashMap;
  * that is not open floor the player knows is drawn here as a block: rock the player has seen gets a top in
  * its wall's own look, and everything not yet seen (rock or rooms) is a black block that hides what is in it.
  * A wall with known floor right behind it is cut down to a low stub, so it hides next to none of the floor it
- * bounds and is still seen to be a wall; but not one
- * with known floor before it as well, a pillar or a wall between two rooms, whose faces the game has drawn:
- * that one stands, a block with its top where those faces end.
+ * bounds and is still seen to be a wall (and over its stub it is drawn standing, last, with a window in it
+ * round the player: see {@link #standing}). One with known floor before it as well, a pillar or a wall
+ * between two rooms, whose faces the game has drawn, is cut down and drawn standing in the same way, its top
+ * where those faces end; with the standing walls off it stands, a block.
  *
  * Over that, the things that make the picture readable from above: a rim along every edge too high to walk
  * up (amber where a jump will do), a shadow on the ground under the player and under monsters, the player
@@ -81,6 +89,21 @@ final class World {
     private final boolean[] bare = new boolean[SPAN * SPAN];
     /** Rock cut down to a stub over the floor behind it, so that it does not hide that floor (or laid flat, if the stub is nothing). */
     private final boolean[] laid = new boolean[SPAN * SPAN];
+    /** For a wall cut down to a stub, how high it stands as a block: see {@link #standing}. Not a number, for any other. */
+    private final float[] stoodTop = new float[SPAN * SPAN];
+    /** Which of the stubs are drawn standing as well this frame; and whether it is their sides that are asked about now. */
+    private final boolean[] stands = new boolean[SPAN * SPAN];
+    private boolean stood;
+    /** Such a wall that the game has drawn faces of towards the camera, a pillar or a wall between two rooms. */
+    private final boolean[] thinWall = new boolean[SPAN * SPAN];
+    /** How far each has risen from its stub, 0 to 1, by level tile: one that has just landed, or just become one, grows. */
+    private float[] risen = new float[0];
+    private static final float RISE_TIME = 0.3f;
+    private final long[] farFirst = new long[SPAN * SPAN];
+    /** The player's setting: the walls on the camera's side of a place stand, with a window in them, over their stubs. */
+    boolean standWalls = true;
+    /** For the dev tools: how many stand. */
+    int stoodWalls;
     /**
      * How much each rock tile is of the place the player is in, 0 to 1: rock that stands beside floor they can
      * see now. That rock is shown in full, a wall one tile thick round the place; the walls of the places they
@@ -113,13 +136,12 @@ final class World {
     /** How high a strip of a block's side, over the wall the game has drawn, is still drawn as plain cut rock. */
     private static final float COPING = 0.45f;
     /** The player's settings, and the solid things over the player's head that were taken out of the picture. */
-    boolean seeThrough = true, shading = true;
+    boolean shading = true;
     Array<Entity> lids;
     /** Which things were left out of the picture. */
     Veil veil;
     /** The level's shape as it is built without the rock over low ways through, where it is. */
     Lintels shape;
-    private float window;
     private Level lightsOf;
     private float[] wallLight = new float[0];
     private int[] wallLightAge = new int[0];
@@ -138,6 +160,21 @@ final class World {
     private float clock = 20f, swing, hurt;
     /** How the player is drawn: from behind or from the front, and turned to the left or to the right. */
     private boolean heroAway, heroLeft;
+    /** Whether the player is drawn from behind this frame, and whether their picture is turned about. */
+    private boolean heroBehind, heroTurned;
+    private boolean heroWalking, heroFighting;
+
+    /** For the dev tools: how the player was last drawn. */
+    String facing() {
+        return "{\"left\":" + heroLeft + ",\"away\":" + heroAway + ",\"walked\":" + heroWalked + ",\"walking\":" + heroWalking
+                + ",\"fighting\":" + heroFighting + "}";
+    }
+
+    /** They face the way they last walked, not where the cursor is; and where the cursor was when they stopped. */
+    private boolean heroWalked;
+    private float restX, restY;
+    /** How far the cursor moves, in window heights, before it is taken for pointing somewhere. */
+    private static final float POINTED = 0.02f;
     /** How far round (as a sine) they must turn past side on, or past straight on, to be drawn the other way. */
     private static final float TURN = 0.2f;
     /** How far up the screen (as a sine) they must be turned to be drawn from behind. */
@@ -194,6 +231,7 @@ final class World {
             lightsOf = level;
             ground.reset(level.width * level.height);
             hereAt = new float[level.width * level.height];
+            risen = new float[level.width * level.height];
             topLooks = new TextureRegion[level.width * level.height];
             topLookAge = new int[level.width * level.height];
             topFlat = new float[level.width * level.height][];
@@ -215,6 +253,7 @@ final class World {
         for (int j = 0; j < SPAN; j++) {
             for (int i = 0; i < SPAN; i++) measure(winX + i, winY + j, i + j * SPAN, base);
         }
+        if (standWalls && (hide & 33554432) == 0) deepRock();
         places();
         reach();
         GL20 gl = Gdx.gl;
@@ -229,6 +268,8 @@ final class World {
         try {
             measure(gl);
             paint(gl, level, p, controls);
+            standing(gl, level, p);
+            decks(gl, level, p, true);
         } finally {
             // Whatever happened, the game gets its drawing back as it expects to find it.
             gl.glColorMask(true, true, true, true);
@@ -299,6 +340,7 @@ final class World {
         quads.begin(cam.plain);
         if ((hide & 1) == 0) above(level);
         if ((hide & 2) == 0) lids();
+        decks(gl, level, p, false);
         ladders(level);
         // Who moves is never cut up with the ground: with tiles to be cut out of the picture, they come after that.
         boolean whole = cutOuts == 0;
@@ -309,7 +351,6 @@ final class World {
         quads.flush();
         quads.begin(cam.world);
         gl.glEnable(GL20.GL_DEPTH_TEST);
-        window(gl, level, p);
         if (whole) {
             figures(gl, level, p);
             flashes(level, p);
@@ -1044,6 +1085,8 @@ final class World {
         foot[at] = Float.NaN;
         under[at] = Float.NaN;
         laid[at] = false;
+        thinWall[at] = false;
+        stoodTop[at] = Float.NaN;
         boolean roofed = !solid && sealed(x, y);
         blind[at] = roofed && !known(x, y);
         bare[at] = false;
@@ -1098,8 +1141,14 @@ final class World {
             faced = SIDE_X[n] * cam.upX + SIDE_Y[n] * cam.upY < -0.3f
                     && (room(x + SIDE_X[n], y + SIDE_Y[n]) || (wall && dim(x + SIDE_X[n], y + SIDE_Y[n])));
         }
-        laid[at] = behind != -Float.MAX_VALUE && !faced && !roofed;
-        if (behind != -Float.MAX_VALUE && !faced) {
+        // Where the near walls stand again over their stubs, with a window in them (see standing()), such rock
+        // is cut down like them if it has known floor behind it as well: it is what stands before whoever is
+        // in a doorway or behind a pillar. The game's own faces of it are left out while a window is on it: faces().
+        boolean thin = faced && wall && standWalls && (hide & 33554432) == 0 && behind != -Float.MAX_VALUE;
+        laid[at] = behind != -Float.MAX_VALUE && (!faced || thin) && !roofed;
+        thinWall[at] = laid[at] && thin;
+        if (laid[at] && wall) stoodTop[at] = stand(x, y, at, faced, true, base, deep(x, y, own, false));
+        if (behind != -Float.MAX_VALUE && (!faced || thin)) {
             top[at] = Math.min(cut, roofed ? Math.max(behind + 0.02f, own.floorHeight + 0.03f) : behind + (wall ? Math.max(0.02f, stub) : 0.02f));
             // The roof of a known place, laid flat under that place's own ceiling: the floor behind is the same
             // low ground the place is on (a pit, and this a hollow in its near side or an arch of rock across
@@ -1108,12 +1157,7 @@ final class World {
             bare[at] = roofed && !blind[at] && top[at] < own.ceilHeight && (hide & 512) == 0;
             return;
         }
-        float h = -Float.MAX_VALUE;
-        boolean beside = false, deep = roofed;
-        for (int n = 0; n < 4 && !deep; n++) deep = sealed(x + SIDE_X[n], y + SIDE_Y[n]);
-        // That storey overhead, and the rock in and round it, is rock up to the cut as well.
-        deep = deep || (own != null && apart(x, y));
-        for (int n = 0; n < 8 && !deep; n++) deep = apart(x + NEAR_X[n], y + NEAR_Y[n]);
+        boolean deep = deep(x, y, own, roofed);
         // The corner where two such stubs meet has known floor behind it only corner to corner, and the game has
         // drawn no face of it: it is cut down with them, or it would stand before whoever is in that corner.
         if (stub > 0.05f && !deep && !faced) {
@@ -1124,9 +1168,63 @@ final class World {
                 if (NEAR_X[n] * cam.upX + NEAR_Y[n] * cam.upY < 1f || !room(nx, ny)) continue;
                 laid[at] = true;
                 top[at] = Math.min(cut, sight.tile(nx, ny).floorHeight + (wall ? stub : 0.02f));
+                if (wall) stoodTop[at] = stand(x, y, at, false, true, base, false);
                 return;
             }
         }
+        top[at] = stand(x, y, at, faced, wall, base, deep);
+    }
+
+    /** How many tiles of rock before a wall that is cut down are cut down with it. */
+    private static final int DEEP_ROCK = 3;
+    private final byte[] laidDeep = new byte[SPAN * SPAN];
+
+    /**
+     * The rock before a wall that is cut down, as the camera looks. Such a wall stands again over its stub and is
+     * clear in the window (see standing()); the rock behind it, a tile further towards the camera, stood as
+     * high, hid as much of whoever is by the wall, and had no window in it. So it is cut down and stood again
+     * with the wall it is behind, a few tiles deep: rock further off than that is under the picture of anyone it
+     * could hide. Where the game has drawn a face of it, towards a place before it, that face stays.
+     */
+    private void deepRock() {
+        for (int at = 0; at < laidDeep.length; at++) laidDeep[at] = (byte) (laid[at] && kind[at] == WALL && !Float.isNaN(stoodTop[at]) ? 1 : 0);
+        for (int depth = 2; depth <= DEEP_ROCK + 1; depth++) {
+            for (int j = 0; j < SPAN; j++) {
+                for (int i = 0; i < SPAN; i++) {
+                    int at = i + j * SPAN;
+                    if (laidDeep[at] != 0 || laid[at] || kind[at] != WALL || top[at] == VOID || !Float.isNaN(under[at])) continue;
+                    if (!sight.solid(winX + i, winY + j)) continue;
+                    float low = -Float.MAX_VALUE;
+                    for (int n = 0; n < 4; n++) {
+                        if (SIDE_X[n] * cam.upX + SIDE_Y[n] * cam.upY < 0.3f) continue;
+                        int ni = i + SIDE_X[n], nj = j + SIDE_Y[n];
+                        if (ni < 0 || nj < 0 || ni >= SPAN || nj >= SPAN) continue;
+                        if (laidDeep[ni + nj * SPAN] == depth - 1) low = Math.max(low, top[ni + nj * SPAN]);
+                    }
+                    if (low == -Float.MAX_VALUE || top[at] <= low + 0.15f) continue;
+                    laidDeep[at] = (byte) depth;
+                    laid[at] = true;
+                    stoodTop[at] = top[at];
+                    top[at] = low;
+                }
+            }
+        }
+    }
+
+    /** Rock that is the roof of a lower storey, or stands beside one or in the storey overhead: rock up to the cut. */
+    private boolean deep(int x, int y, Tile own, boolean roofed) {
+        boolean deep = roofed;
+        for (int n = 0; n < 4 && !deep; n++) deep = sealed(x + SIDE_X[n], y + SIDE_Y[n]);
+        // That storey overhead, and the rock in and round it, is rock up to the cut as well.
+        deep = deep || (own != null && apart(x, y));
+        for (int n = 0; n < 8 && !deep; n++) deep = apart(x + NEAR_X[n], y + NEAR_Y[n]);
+        return deep;
+    }
+
+    /** How high the rock at x, y stands as a block: also what a wall cut down to a stub stands at where it is not cut down. */
+    private float stand(int x, int y, int at, boolean faced, boolean wall, float base, boolean deep) {
+        float h = -Float.MAX_VALUE;
+        boolean beside = false;
         for (int n = 0; n < 8; n++) {
             if (n == 4 && beside) break;
             int nx = x + NEAR_X[n], ny = y + NEAR_Y[n];
@@ -1138,11 +1236,11 @@ final class World {
         }
         // The roof of a lower storey, and the rock beside it, go up to where the world is cut off. Other rock
         // stands as high as the room beside it, or as high as the world is drawn at all.
-        if (deep) top[at] = cut;
-        else if (beside) top[at] = Math.min(h, cut);
+        if (deep) return cut;
+        if (beside) return Math.min(h, cut);
         // Rock with nothing known beside it is not drawn: there is nothing in it, and a block of it would only
         // hide what the player has seen beyond.
-        else top[at] = kind[at] == UNKNOWN ? VOID : base;
+        return kind[at] == UNKNOWN ? VOID : base;
     }
 
     /**
@@ -1322,6 +1420,7 @@ final class World {
             for (int i = 0; i < SPAN; i++) {
                 int at = i + j * SPAN, x = winX + i, y = winY + j;
                 byte k = kind[at];
+                stands[at] = false;
                 if (open(k)) {
                     Tile t = sight.tile(x, y);
                     if (t.floorHeight > cut) {
@@ -1362,6 +1461,16 @@ final class World {
                     dark++;
                 }
                 boolean low = laid[at] && k == WALL && region != white && stub > 0.05f;
+                // A stub that is not on its way in or out stands in full as well: drawn last, see standing().
+                stands[at] = standWalls && (hide & 33554432) == 0 && laid[at] && k == WALL && region != white && !bare[at]
+                        && stoodTop[at] > h + 0.15f && !(cutOuts > 0 && cutOut[at]);
+                if (sight.inside(x, y)) {
+                    int id = x + y * lightsOf.width;
+                    risen[id] = stands[at] ? Math.min(1f, risen[id] + Math.min(0.1f, Gdx.graphics.getDeltaTime()) / RISE_TIME) : 0f;
+                    // Eased at both ends: it leaves its stub slowly and comes to rest slowly.
+                    float part = risen[id] * risen[id] * (3f - 2f * risen[id]);
+                    if (stands[at]) stoodTop[at] = h + (stoodTop[at] - h) * part;
+                }
                 if (low && !bare[at]) fadeOut(over, i, j, h, topTint);
                 else if (!bare[at]) quads.tile(over, x, y, x + 1, y + 1, h, topTint);
                 for (int n = 0; n < 4; n++) {
@@ -1388,6 +1497,8 @@ final class World {
                             // room's: in an unlit corner the side would be a black patch under a lit top.
                             float least = (hide & 262144) != 0 ? 0f : topShade * c * (0.3f + s);
                             sideTint = Quads.color(Math.max(shadeR * s, least), Math.max(shadeG * s, least), Math.max(shadeB * (s + 0.03f), least * 1.06f), 1f);
+                            // In place of the game's own face, where that has been left out for the window: in its light.
+                            if (k == WALL && shape != null && shape.bare(x, y)) sideTint = faceTint(level, x, y, n, c);
                         }
                     }
                     // The dark's sides stand a hair out, over the faces the game has drawn there.
@@ -1418,6 +1529,269 @@ final class World {
         }
         drawnWalls = walls;
         drawnDark = dark;
+    }
+
+    /** How far the window in the near walls reaches round the player and round a monster, in tiles, and how much of the wall is left in its middle. */
+    private static final float WALL_WINDOW = 1.9f, WALL_WINDOW_THEIRS = 1.15f, WALL_OVER = 0.1f, WALL_OVER_THEIRS = 0.22f;
+    private final float[] holes = new float[Quads.WINDOWS * 4], holeFar = new float[Quads.WINDOWS];
+    /** Where on the ground each window's own stands. */
+    private final float[] holeX = new float[Quads.WINDOWS], holeY = new float[Quads.WINDOWS];
+
+    /**
+     * The walls on the camera's side of a place, standing. They are stubs in the picture so far, so that they
+     * hide none of the floor they bound; here they are drawn over that as high as they are, last of all but
+     * a bridge overhead, and clearer in a round window about the player and about each monster the player can
+     * see: there the picture is the one with the stubs. Far first, as what is not solid has to be.
+     */
+    private void standing(GL20 gl, Level level, Player p) {
+        stoodWalls = 0;
+        drawnStanders = 0;
+        boolean things = standers != null && standers.size > 0 && crowns.ready();
+        int count = 0;
+        for (int at = 0; at < stands.length; at++) {
+            if (!stands[at]) continue;
+            float far = (winX + at % SPAN + 0.5f - heroX) * cam.upX + (winY + at / SPAN + 0.5f - heroY) * cam.upY;
+            farFirst[count++] = ((long) ((far + 64f) * 1024f) << 16) | at;
+        }
+        if (count == 0 && !things) {
+            faces(level, false);
+            return;
+        }
+        java.util.Arrays.sort(farFirst, 0, count);
+        quads.begin(cam.world);
+        // With no windows the walls would stand before the player: then the stubs are all there is.
+        boolean pierced = holes(level, p);
+        faces(level, pierced);
+        if (!pierced) count = 0;
+        gl.glDisable(GL20.GL_CULL_FACE);
+        gl.glEnable(GL20.GL_BLEND);
+        gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        gl.glEnable(GL20.GL_DEPTH_TEST);
+        gl.glDepthFunc(GL20.GL_LEQUAL);
+        gl.glDepthMask(true);
+        stood = true;
+        try {
+            for (int n = count - 1; n >= 0; n--) {
+                int at = (int) (farFirst[n] & 0xFFFF);
+                if (stoodBlock(level, at % SPAN, at / SPAN)) stoodWalls++;
+            }
+        } finally {
+            stood = false;
+        }
+        quads.end();
+        if (things) standers(gl, level, pierced);
+    }
+
+    /** How far past a window's edge a pillar is still without its own faces, in tiles: to come to it, and to leave it. */
+    private static final float FACES_NEAR = 0.8f, FACES_LEFT = 1.3f;
+    private int[] faceless = new int[32];
+    int drawnFaceless;
+
+    /**
+     * The game's own faces of a pillar, or of a wall between two rooms, cannot be made clear: so where a window
+     * has come to one that stands, the game is had to build the level's shape without them (see Lintels), and
+     * from the frame after its sides are drawn here like any other standing wall's, down to the floor, with
+     * the window in them. Away from the windows the game's faces are back, in the game's own light.
+     */
+    private void faces(Level level, boolean pierced) {
+        int count = 0;
+        if (shape == null) return;
+        if (pierced) {
+            float tile = 2f / Math.max(1f, cam.tilesHigh), wide = Gdx.graphics.getWidth() / (float) Math.max(1, Gdx.graphics.getHeight());
+            for (int at = 0; at < stands.length; at++) {
+                if (!stands[at] || !thinWall[at]) continue;
+                int x = winX + at % SPAN, y = winY + at / SPAN;
+                if (!sight.inside(x, y)) continue;
+                boolean is = shape.wants(x, y);
+                float past = (is ? FACES_LEFT : FACES_NEAR) * tile, low = top[at] - stub, high = Math.max(low, stoodTop[at]);
+                // For the dev tools: all of them, to set this's sides against the game's faces.
+                boolean in = (hide & 67108864) != 0;
+                for (int z = 0; z < 3 && !in; z++) {
+                    through.set(x + 0.5f, low + (high - low) * z * 0.5f, y + 0.5f).prj(cam.plain);
+                    for (int n = 0; n < Quads.WINDOWS && !in; n++) {
+                        float reach = holes[n * 4 + 2];
+                        if (reach <= 0f) continue;
+                        // Only one that stands before whoever the window is about, or beside them: one behind
+                        // them hides nothing of them, and keeps the game's faces.
+                        float before = -(x + 0.5f - holeX[n]) * cam.upX - (y + 0.5f - holeY[n]) * cam.upY;
+                        if (before < (is ? -0.7f : -0.3f)) continue;
+                        float dx = (through.x - holes[n * 4]) * wide, dy = through.y - holes[n * 4 + 1];
+                        in = dx * dx + dy * dy < (reach + past) * (reach + past);
+                    }
+                }
+                if (!in) continue;
+                if (count == faceless.length) faceless = java.util.Arrays.copyOf(faceless, count * 2);
+                faceless[count++] = x + y * level.width;
+            }
+        }
+        drawnFaceless = count;
+        shape.faceless(level, faceless, count);
+    }
+
+    /** The light the game laid on a face it has been had to leave out, by tile and side, and when each was taken. */
+    private float[] faceLight = new float[0];
+    private int[] faceLightAge = new int[0];
+
+    /**
+     * The tint of the side n of the rock at x, y where this draws it in place of the game's own face: the light
+     * of the open place that side looks into, as the game laid it on the face, so that the side is the face
+     * again where the window leaves it solid.
+     */
+    private float faceTint(Level level, int x, int y, int n, float c) {
+        float r = 0.2f, g = 0.21f, b = 0.27f;
+        if (sight.inside(x, y)) {
+            int w = level.width, i = (x + y * w) * 4 + n;
+            if (faceLight.length != w * level.height * 12) {
+                faceLight = new float[w * level.height * 12];
+                faceLightAge = new int[w * level.height * 4];
+            }
+            Tile t = sight.tile(x + SIDE_X[n], y + SIDE_Y[n]);
+            float fx = x + 0.5f + SIDE_X[n] * 0.62f, fy = y + 0.5f + SIDE_Y[n] * 0.62f, fz = (t == null ? cam.head - 0.5f : t.floorHeight) + 0.6f;
+            if (faceLightAge[i] == 0 || frame - faceLightAge[i] > 12 + (i & 7)) {
+                level.getLightColorAt(fx, fy, fz, null, light);
+                faceLight[i * 3] = light.r;
+                faceLight[i * 3 + 1] = light.g;
+                faceLight[i * 3 + 2] = light.b;
+                faceLightAge[i] = frame;
+            }
+            for (int k = 0; k < 3; k++) added[k] = TopCamera.baseLight(k);
+            moving(fx, fy, fz);
+            r = faceLight[i * 3] + added[0];
+            g = faceLight[i * 3 + 1] + added[1];
+            b = faceLight[i * 3 + 2] + added[2];
+        }
+        return Quads.color(Math.min(1f, r * c), Math.min(1f, g * c), Math.min(1f, b * c), 1f);
+    }
+
+    /** What stands on the floor like a wall where the window is (an arch, a pillar): taken out of the game's picture, see Veil. */
+    Array<Entity> standers;
+    int drawnStanders;
+    /** The least light on one of them. */
+    private static final float STANDER_LEAST = 0.22f;
+    /** For the dev tools: where each stood and the light it was given. */
+    final StringBuilder told = new StringBuilder();
+
+    /**
+     * Those things, drawn here in the game's place with the window of the near walls in them: an arch the
+     * player has walked behind hid them as a wall would. In their own look, in the light of where they stand.
+     */
+    private void standers(GL20 gl, Level level, boolean pierced) {
+        gl.glDisable(GL20.GL_CULL_FACE);
+        gl.glEnable(GL20.GL_BLEND);
+        gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        gl.glEnable(GL20.GL_DEPTH_TEST);
+        gl.glDepthFunc(GL20.GL_LEQUAL);
+        gl.glDepthMask(true);
+        told.setLength(0);
+        crowns.begin(cam.world);
+        if (pierced) crowns.windows(holes, Gdx.graphics.getWidth() / (float) Math.max(1, Gdx.graphics.getHeight()));
+        for (int n = 0; n < standers.size; n++) {
+            Entity e = standers.get(n);
+            if (!(e.drawable instanceof DrawableMesh) || !crowns.place(e)) continue;
+            int at = ((int) Math.floor(e.x) - winX) + ((int) Math.floor(e.y) - winY) * SPAN;
+            float c = at >= 0 && at < kind.length && kind[at] != SEEN ? REMEMBERED : 1f;
+            // Where it stands in the light. Some have their own foot under the floor, where it is dark; an arch
+            // stands in a wall, or in the mouth of a dark way through. The brightest, then, of where it is and
+            // the open places just beside it: the game lights such a thing corner by corner, and the side of
+            // it that is seen is the lit one.
+            float lz = Math.max(e.z, cam.head - 0.4f), best = -1f, br = 0f, bg = 0f, bb = 0f, fr = 0f, fg = 0f, fb = 0f;
+            int fronts = 0;
+            for (int side = -1; side < 4; side++) {
+                float sx = e.x + (side < 0 ? 0f : SIDE_X[side] * 0.8f), sy = e.y + (side < 0 ? 0f : SIDE_Y[side] * 0.8f);
+                if (sight.solid((int) Math.floor(sx), (int) Math.floor(sy))) continue;
+                level.getLightColorAt(sx, sy, lz, null, light);
+                if (side >= 0 && SIDE_X[side] * cam.upX + SIDE_Y[side] * cam.upY < -0.3f) {
+                    // The open place it turns to the camera: that is the light on what is seen of it.
+                    fr += light.r;
+                    fg += light.g;
+                    fb += light.b;
+                    fronts++;
+                }
+                float sum = light.r + light.g + light.b;
+                if (sum <= best) continue;
+                best = sum;
+                br = light.r;
+                bg = light.g;
+                bb = light.b;
+            }
+            if (fronts > 0) light.set(fr / fronts, fg / fronts, fb / fronts, 1f);
+            else if (best < 0f) level.getLightColorAt(e.x, e.y, lz, null, light);
+            else light.set(br, bg, bb, 1f);
+            if (devShots) told.append(told.length() > 0 ? "," : "").append("[").append(e.x).append(",").append(e.y).append(",").append(e.z).append(",").append(lz)
+                    .append(",").append(light.r).append(",").append(light.g).append(",").append(light.b).append(",").append(c).append(",").append(fronts).append("]");
+            // And what the game's own shader lays on all it draws: the light this view adds, and the lights that move.
+            for (int k = 0; k < 3; k++) added[k] = TopCamera.baseLight(k);
+            moving(e.x, e.y, lz + 0.6f);
+            // In that light's own colour, as the game has it; only never quite dark.
+            float lr = light.r + added[0], lg = light.g + added[1], lb = light.b + added[2];
+            float bright = Math.max(0.001f, lr * 0.35f + lg * 0.45f + lb * 0.2f);
+            float lift = (bright < STANDER_LEAST ? STANDER_LEAST / bright : 1f) * c;
+            crowns.draw(-1000f, 0f, Math.min(1f, lr * lift), Math.min(1f, lg * lift), Math.min(1f, lb * lift), 1f);
+            drawnStanders++;
+        }
+        crowns.end();
+    }
+
+    /** One of them: its top, and the sides it turns to the camera, from its top down to its stub or to the wall beside it. */
+    private boolean stoodBlock(Level level, int i, int j) {
+        int at = i + j * SPAN, x = winX + i, y = winY + j;
+        float h = stoodTop[at], c = here[at];
+        if (h < top[at] + 0.02f) return false;
+        TextureRegion region = wallLook(level, x, y);
+        if (region == null) return false;
+        shadeR *= c;
+        shadeG *= c;
+        shadeB *= c;
+        TextureRegion over = topLook(x, y, region);
+        quads.tile(over, x, y, x + 1, y + 1, h, over != white ? top(c) : flat != null ? plain(flat, c) : cap(c));
+        for (int n = 0; n < 4; n++) {
+            // A side turned from the camera nobody sees, and in the window it would be seen through the others.
+            if (!(n == 0 ? cam.eyeY > y + 1 : n == 1 ? cam.eyeY < y : n == 2 ? cam.eyeX > x + 1 : cam.eyeX < x)) continue;
+            float end = Math.max(top[at], drop(i + SIDE_X[n], j + SIDE_Y[n], n, WALL, h, foot[at], under[at]));
+            if (end >= h - 0.01f) continue;
+            // The wall's own stone, as on the side of any block that stands, in that side's light.
+            float s = SIDE_LIGHT[n], least = topShade * c * (0.3f + s);
+            side(span(sideLook(x, y, n, region), h, end), x, y, n, h, end, shape != null && shape.bare(x, y) ? faceTint(level, x, y, n, c)
+                    : Quads.color(Math.max(shadeR * s, least), Math.max(shadeG * s, least), Math.max(shadeB * (s + 0.03f), least * 1.06f), 1f));
+        }
+        return true;
+    }
+
+    /** Sets the windows in what is drawn next: round the player, and round the monsters in their sight, the nearest of them. */
+    private boolean holes(Level level, Player p) {
+        java.util.Arrays.fill(holes, 0f);
+        float tile = 2f / Math.max(1f, cam.tilesHigh);
+        hole(0, heroX, p.z + 0.05f, heroY, WALL_WINDOW * tile, p.isDead ? 1f : WALL_OVER);
+        int count = 1;
+        Array<Entity> list = level.entities;
+        for (int n = 0; list != null && n < list.size; n++) {
+            Entity e = list.get(n);
+            if (!(e instanceof Monster) || !e.isActive || e.hidden) continue;
+            float dx = e.x - heroX, dy = e.y - heroY, far = dx * dx + dy * dy;
+            if (far > 144f || !sight.visible((int) Math.floor(e.x), (int) Math.floor(e.y))) continue;
+            // Kept in order, nearest first: the furthest gives way.
+            int put = count;
+            while (put > 1 && holeFar[put - 1] > far) put--;
+            if (put >= Quads.WINDOWS) continue;
+            if (count < Quads.WINDOWS) count++;
+            for (int m = count - 1; m > put; m--) {
+                System.arraycopy(holes, (m - 1) * 4, holes, m * 4, 4);
+                holeFar[m] = holeFar[m - 1];
+            }
+            holeFar[put] = far;
+            hole(put, e.x, e.z + 0.05f, e.y, WALL_WINDOW_THEIRS * tile, WALL_OVER_THEIRS);
+        }
+        return quads.windows(holes, Gdx.graphics.getWidth() / (float) Math.max(1, Gdx.graphics.getHeight()));
+    }
+
+    private void hole(int n, float x, float z, float y, float reach, float solid) {
+        holeX[n] = x;
+        holeY[n] = y;
+        through.set(x, z, y).prj(cam.plain);
+        holes[n * 4] = through.x;
+        holes[n * 4 + 1] = through.y;
+        holes[n * 4 + 2] = reach;
+        holes[n * 4 + 3] = solid;
     }
 
     /**
@@ -1504,18 +1878,23 @@ final class World {
             if (k == WALL && !Float.isNaN(roof[at])) {
                 // A place not yet seen: the game has drawn the wall's face into it, as into any room.
                 Tile t = sight.tile(winX + i, winY + j);
+                if (t != null && shape != null && shape.bare(winX + i - SIDE_X[n], winY + j - SIDE_Y[n])) return Math.min(h, t.floorHeight);
                 return t == null ? h : Math.min(h, faceFoot(winX + i, winY + j, n ^ 1, t, true));
             }
-            if (top[at] >= h - 0.01f) return h;
+            // Asked for a wall that stands: the stubs beside it stand too.
+            float its = stood && stands[at] ? stoodTop[at] : top[at];
+            if (its >= h - 0.01f) return h;
             // Beside a roof that lies lower: under that roof's own rock is a place the game has drawn this
             // wall's face into.
-            return Float.isNaN(under[at]) ? top[at] : Math.min(h, Math.max(top[at], under[at]));
+            return Float.isNaN(under[at]) ? its : Math.min(h, Math.max(its, under[at]));
         }
         // Beside open floor the game has drawn the wall's own face, up to that floor's ceiling. The dark has no
         // face of its own, and none is drawn for it: what stands there, under a place not yet seen and over
         // floor the player knows, is the bank or the wall that floor ends at, which the game has drawn and the
         // player has seen from where they stood.
         if (k != WALL) return (hide & 262144) != 0 ? Math.min(h, floor[at]) : h;
+        // But for a pillar the game has been had to build without its faces, for the window: all of that side.
+        if (shape != null && shape.bare(winX + i - SIDE_X[n], winY + j - SIDE_Y[n])) return Math.min(h, floor[at]);
         Tile t = sight.tile(winX + i, winY + j);
         return t == null ? h : Math.min(h, faceFoot(winX + i, winY + j, n ^ 1, t, true));
     }
@@ -2333,12 +2712,115 @@ final class World {
         return i >= 0 && j >= 0 && i < SPAN && j < SPAN && cutOut[i + j * SPAN];
     }
 
+    /** The decks drawn this frame, farthest first, and how far each is. */
+    private final Array<Entity> decks = new Array<Entity>(true, 32);
+    private float[] deckFar = new float[32];
+    /** How solid a deck is right before the player in the picture, and how many tiles round them it is clearer. */
+    private static final float DECK_OVER = 0.12f, DECK_WINDOW = 1.35f;
+    private final com.badlogic.gdx.math.Vector3 through = new com.badlogic.gdx.math.Vector3();
+
     /**
      * Bridges and platforms that the cut has taken away, because the player is under one or because they are
-     * high up anyway: here as panes of glass, clearest round the player like the land above the cut.
+     * high up anyway: in their own shape and wood, from the cut up, as the tops of trees are. They are over the
+     * heads of all who stand where the player stands, so they come last, over the finished picture, and hide
+     * what is under them as a bridge does. Only round the player in the picture are they clearer, a window in
+     * the boards through which the player and who fights them there are seen. Who stands on one is drawn again,
+     * over it.
+     *
+     * A deck that is no higher than the player's feet is not over them (they have come onto one from below, by
+     * a teleporter): those are drawn with the land above the cut, before anyone, and the player stands on them.
+     *
+     * @param over the decks over the player, last of all; else those under them, in the middle of the picture
+     */
+    private void decks(GL20 gl, Level level, Player p, boolean over) {
+        decks.clear();
+        if (!over) drawnDecks = 0;
+        if (lids == null || (hide & 2) != 0 || (hide & 4194304) != 0 || !crowns.ready()) return;
+        float feet = p.z - 0.5f;
+        for (int n = 0; n < lids.size; n++) {
+            Entity e = lids.get(n);
+            float top = e.z - 0.5f + e.collision.z;
+            if (!(e.drawable instanceof DrawableMesh) || top <= cut || goneAt(e) || over != top > feet + 0.3f) continue;
+            decks.add(e);
+        }
+        if (decks.size == 0) return;
+        if (!over) quads.flush();
+        if (deckFar.length < decks.size) deckFar = new float[decks.size * 2];
+        for (int n = 0; n < decks.size; n++) {
+            Entity e = decks.get(n);
+            deckFar[n] = (e.x - heroX) * cam.upX + (e.y - heroY) * cam.upY;
+        }
+        for (int a = 1; a < decks.size; a++) {
+            Entity e = decks.get(a);
+            float f = deckFar[a];
+            int b = a - 1;
+            while (b >= 0 && deckFar[b] < f) {
+                decks.set(b + 1, decks.get(b));
+                deckFar[b + 1] = deckFar[b];
+                b--;
+            }
+            decks.set(b + 1, e);
+            deckFar[b + 1] = f;
+        }
+        if (over) {
+            // Nothing of the picture so far is over a deck: among themselves they hide one another by their
+            // own depth.
+            gl.glEnable(GL20.GL_BLEND);
+            gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            gl.glDisable(GL20.GL_CULL_FACE);
+            gl.glEnable(GL20.GL_DEPTH_TEST);
+            gl.glDepthFunc(GL20.GL_LEQUAL);
+            gl.glDepthMask(true);
+            gl.glClear(GL20.GL_DEPTH_BUFFER_BIT);
+        }
+        crowns.begin(cam.plain);
+        if (over) {
+            // The window is round the player's middle, as the picture shows them.
+            through.set(heroX, p.z + 0.05f, heroY).prj(cam.plain);
+            crowns.window(through.x, through.y, DECK_WINDOW * 2f / Math.max(1f, cam.tilesHigh), p.isDead ? 1f : DECK_OVER,
+                    Gdx.graphics.getWidth() / (float) Math.max(1, Gdx.graphics.getHeight()));
+        }
+        for (int n = 0; n < decks.size; n++) {
+            Entity e = decks.get(n);
+            if (!crowns.place(e)) continue;
+            int at = ((int) Math.floor(e.x) - winX) + ((int) Math.floor(e.y) - winY) * SPAN;
+            float c = at >= 0 && at < kind.length && kind[at] != SEEN ? REMEMBERED : 1f;
+            level.getLightColorAt(e.x, e.y, crowns.top, null, light);
+            crowns.draw(cam.cutHeight, 0f, Math.min(1f, (0.17f + light.r * 0.9f) * c), Math.min(1f, (0.18f + light.g * 0.9f) * c),
+                    Math.min(1f, (0.24f + light.b * 0.9f) * c), 1f);
+            drawnDecks++;
+        }
+        crowns.end();
+        if (!over) return;
+        gl.glDisable(GL20.GL_DEPTH_TEST);
+        gl.glDepthMask(false);
+        Array<Entity> list = level.entities;
+        if (list == null) return;
+        quads.begin(cam.plain);
+        for (int i = 0; i < list.size; i++) {
+            Entity e = list.get(i);
+            if (!(e instanceof Monster) || !e.isActive || e.hidden) continue;
+            if (Math.abs(e.x - p.x) > REACH - 1 || Math.abs(e.y - p.y) > REACH - 1) continue;
+            for (int n = 0; n < decks.size; n++) {
+                Entity d = decks.get(n);
+                if (Math.abs(e.x - d.x) > d.collision.x + 0.15f || Math.abs(e.y - d.y) > d.collision.y + 0.15f) continue;
+                if (e.z - 0.5f < d.z - 0.5f + d.collision.z - 0.2f) continue;
+                picture(level, e, 0.92f, true);
+                break;
+            }
+        }
+        quads.end();
+    }
+
+    /** For the dev tools: how many decks were drawn in their own shape last. */
+    int drawnDecks;
+
+    /**
+     * Those decks as panes of glass, clearest round the player like the land above the cut: only where their
+     * own shape cannot be drawn.
      */
     private void lids() {
-        if (lids == null) return;
+        if (lids == null || ((hide & 4194304) == 0 && crowns.ready())) return;
         float cx = heroX - cam.upX * 1.2f, cy = heroY - cam.upY * 1.2f;
         for (int i = 0; i < lids.size; i++) {
             Entity e = lids.get(i);
@@ -2405,112 +2887,6 @@ final class World {
             cropped.setRegion(0f, 0f, 1f, Math.min(1f, top - low));
             quads.free(cropped, e.x - wx, top, e.y - wy, e.x + wx, top, e.y + wy, e.x + wx, low, e.y + wy, e.x - wx, low, e.y - wy, tint);
         }
-    }
-
-    /**
-     * A window in whatever wall stands between the camera and the player. The walls near the player on the
-     * camera's side are marked where they show (in the stencil, which the game has but is not using now), and
-     * there the floor behind them is drawn over them, thinly, with the monsters standing on it: the wall is
-     * still there to see, and so is what it was hiding.
-     */
-    private void window(GL20 gl, Level level, Player p) {
-        if (!seeThrough || stencilBits <= 0) {
-            window = 0f;
-            return;
-        }
-        int px = (int) Math.floor(p.x) - winX, py = (int) Math.floor(p.y) - winY;
-        float feet = p.z - 0.5f, reach = (cut - feet) * cam.cos / Math.max(0.2f, cam.sin) + 0.9f;
-        quads.flush();
-        gl.glEnable(GL20.GL_STENCIL_TEST);
-        gl.glStencilMask(0x80);
-        gl.glClearStencil(0);
-        gl.glClear(GL20.GL_STENCIL_BUFFER_BIT);
-        gl.glStencilFunc(GL20.GL_ALWAYS, 0x80, 0x80);
-        gl.glStencilOp(GL20.GL_KEEP, GL20.GL_KEEP, GL20.GL_REPLACE);
-        gl.glColorMask(false, false, false, false);
-        float any = Quads.color(1f, 1f, 1f, 1f);
-        int marks = 0;
-        for (int j = Math.max(1, py - 3); j <= Math.min(SPAN - 2, py + 3); j++) {
-            for (int i = Math.max(1, px - 3); i <= Math.min(SPAN - 2, px + 3); i++) {
-                int at = i + j * SPAN, x = winX + i, y = winY + j;
-                float dx = x + 0.5f - p.x, dy = y + 0.5f - p.y;
-                float along = -(dx * cam.upX + dy * cam.upY), across = Math.abs(dx * cam.rightX + dy * cam.rightY);
-                if (along < 0.25f || along > reach || across > 1.3f) continue;
-                byte k = kind[at];
-                if (open(k)) {
-                    // A ledge: its floor hides what stands behind and below it.
-                    if (floor[at] > feet + 0.45f && floor[at] <= cut) {
-                        quads.tile(white, x, y, x + 1, y + 1, floor[at] + 0.01f, any);
-                        marks++;
-                    }
-                    continue;
-                }
-                float h = top[at];
-                if (h != VOID && h > feet + (laid[at] ? stubTop() : 0.3f)) {
-                    quads.tile(white, x, y, x + 1, y + 1, h + 0.004f, any);
-                    marks++;
-                }
-                for (int n = 0; n < 4; n++) {
-                    // Only the sides that face the camera.
-                    if (SIDE_X[n] * cam.upX + SIDE_Y[n] * cam.upY > -0.1f) continue;
-                    int o = at + SIDE_X[n] + SIDE_Y[n] * SPAN;
-                    float high, low;
-                    if (open(kind[o]) || !Float.isNaN(roof[o])) {
-                        // The face the game drew on this side, for the room it looks into.
-                        Tile room = sight.tile(x + SIDE_X[n], y + SIDE_Y[n]);
-                        if (room == null) continue;
-                        high = Math.min(cut, faceTop(x, y, n, room, false));
-                        low = room.getMinFloorHeight();
-                    } else {
-                        if (h == VOID) continue;
-                        high = h;
-                        low = drop(i + SIDE_X[n], j + SIDE_Y[n], n, k, h, foot[at], under[at]);
-                    }
-                    if (high < feet + (laid[at] ? stubTop() : 0.3f) || low >= high) continue;
-                    side(white, x, y, n, high, low, any, 0.012f);
-                    marks++;
-                }
-            }
-        }
-        quads.flush();
-        gl.glColorMask(true, true, true, true);
-        float dt = Math.min(0.1f, Gdx.graphics.getDeltaTime());
-        window = marks > 0 ? Math.min(1f, window + dt * 6f) : 0f;
-        if (marks > 0) {
-            gl.glStencilFunc(GL20.GL_EQUAL, 0x80, 0x80);
-            gl.glStencilOp(GL20.GL_KEEP, GL20.GL_KEEP, GL20.GL_KEEP);
-            gl.glDisable(GL20.GL_DEPTH_TEST);
-            // The floor round the player, at about their own height.
-            for (int j = Math.max(0, py - 2); j <= Math.min(SPAN - 1, py + 2); j++) {
-                for (int i = Math.max(0, px - 2); i <= Math.min(SPAN - 1, px + 2); i++) {
-                    int at = i + j * SPAN, x = winX + i, y = winY + j;
-                    if (!open(kind[at]) || Math.abs(floor[at] - feet) > 0.5f) continue;
-                    Tile t = sight.tile(x, y);
-                    if (t.data != null && t.data.darkenFloor) continue;
-                    float dx = x + 0.5f - p.x, dy = y + 0.5f - p.y;
-                    float far = (float) Math.sqrt(dx * dx + dy * dy);
-                    float alpha = 0.62f * window * Math.min(1f, Math.max(0f, 2.4f - far));
-                    if (alpha <= 0.01f) continue;
-                    TextureRegion look = region(t.floorTexAtlas, t.floorTex);
-                    if (look == null) continue;
-                    shade(level, x, y, x, y, t.floorHeight, kind[at] == SEEN);
-                    quads.tile(look, x, y, x + 1, y + 1, t.floorHeight, Quads.color(shadeR, shadeG, shadeB, alpha));
-                }
-            }
-            // And whoever stands on it.
-            Array<Entity> list = level.entities;
-            for (int i = 0; list != null && i < list.size; i++) {
-                Entity e = list.get(i);
-                if (!(e instanceof Monster) || !e.isActive || e.hidden) continue;
-                if (Math.abs(e.x - p.x) > 2.5f || Math.abs(e.y - p.y) > 2.5f) continue;
-                picture(level, e, 0.85f * window, false);
-            }
-            quads.flush();
-            gl.glEnable(GL20.GL_DEPTH_TEST);
-        }
-        gl.glStencilMask(0xFF);
-        gl.glStencilFunc(GL20.GL_ALWAYS, 0, 0xFF);
-        gl.glDisable(GL20.GL_STENCIL_TEST);
     }
 
     private static TextureAtlas atlasOf(Entity e) {
@@ -2696,7 +3072,8 @@ final class World {
      *  their look and not where the game would lay it, 2097152 rock with only a place not yet seen before it
      *  laid flat and its face into that place blacked out, 4194304 a jumpable ledge as an amber line and decks
      *  above the cut as amber panes with planks drawn on them, 8388608 no sides to a corner-cut tile's wall
-     *  half where the rock beside it is drawn lower, 16777216 trees left cut off at the cut, as the game has them. */
+     *  half where the rock beside it is drawn lower, 16777216 trees left cut off at the cut, as the game has them,
+     *  33554432 the near walls only as their stubs. */
     static int hide;
 
     /** Whether higher ground throws its shadow on lower ground behind it: off only to compare, while testing. */
@@ -3482,8 +3859,8 @@ final class World {
 
     /**
      * The player, standing as the game's own sprites stand and moving as its people move. Walking, they are turned
-     * the way they walk; standing or fighting, towards the cursor. Turned away from the camera, they are drawn
-     * from behind.
+     * the way they walk, and stay so when they stop; fighting, or when the cursor is moved, towards the cursor.
+     * Turned away from the camera, they are drawn from behind.
      */
     private void hero(Level level, Player p, Controls controls) {
         float dt = Math.min(0.1f, Gdx.graphics.getDeltaTime());
@@ -3491,7 +3868,9 @@ final class World {
         lastHp = p.hp;
         hurt = Math.max(0f, hurt - dt);
         boolean swinging = p.handAnimation != null && p.handAnimation.playing && p.handAnimateTimer > 0f;
-        swing = swinging ? Math.min(1f, swing + dt * 5f) : 0f;
+        // Drawing back is not yet the blow: that starts from its first picture when they let go.
+        boolean drawing = p.attackCharge > 0f && !p.isDead;
+        swing = swinging && !drawing ? Math.min(1f, swing + dt * 5f) : 0f;
         boolean walking = controls.moving > 0f && !p.isDead;
 
         boolean lit = figures && quads.lit(true);
@@ -3512,45 +3891,82 @@ final class World {
         float aimX = controls.faceX, aimY = controls.faceY;
         float across = aimX * cam.rightX + aimY * cam.rightY, away = aimX * cam.upX + aimY * cam.upY;
         boolean fighting = swinging || controls.eager > 0f;
-        float turnX = walking && !fighting ? controls.walkX : aimX, turnY = walking && !fighting ? controls.walkY : aimY;
+        // Walking, they face the way they go, and they go on facing it when they stop: a cursor left lying
+        // somewhere does not turn them about. Fighting turns them to it, and so does pointing somewhere else.
+        if (fighting) {
+            heroWalked = false;
+        } else if (walking) {
+            heroWalked = true;
+            restX = controls.cursorX;
+            restY = controls.cursorY;
+        } else if (heroWalked) {
+            float movedX = controls.cursorX - restX, movedY = controls.cursorY - restY, least = POINTED * Gdx.graphics.getHeight();
+            if (movedX * movedX + movedY * movedY > least * least) heroWalked = false;
+        }
+        float turnX = heroWalked ? controls.walkX : aimX, turnY = heroWalked ? controls.walkY : aimY;
         float turnAcross = turnX * cam.rightX + turnY * cam.rightY, turnAway = turnX * cam.upX + turnY * cam.upY;
         // Side on, or straight up or down the screen, they stay turned as they were: no flickering to and fro.
         // Their back is shown only when they go well up the screen: going across it, they are seen from the front.
         if (turnAway > AWAY + TURN * 0.5f) heroAway = true;
         else if (turnAway < AWAY - TURN * 0.5f) heroAway = false;
         if (Math.abs(turnAcross) > TURN) heroLeft = turnAcross < 0f;
+        heroWalking = walking;
+        heroFighting = fighting;
         float bob = walking ? (float) Math.abs(Math.sin(clock * 11f)) * 0.06f : 0f;
         float cz = p.z + 0.02f + bob;
 
-        TextureRegion body = null;
+        TextureRegion body = null, fist = null;
         TextureAtlas thief = TextureAtlas.getCachedRegion(HERO_ATLAS);
         TextureRegion[] frames = thief == null ? null : thief.getSpriteRegions();
+        Item held = p.GetHeldItem();
+        // Where their fists are: as in the first of their pictures, where there is no knowing better.
+        int place = 0;
+        heroBehind = false;
         boolean ownBlade = false;
         if (frames != null && frames.length > HERO_DEAD) {
             int f;
             if (p.isDead) f = HERO_DEAD;
             else if (hurt > 0f) f = HERO_HURT + Math.min(3, (int) ((1f - hurt / 0.35f) * 4f));
+            else if (drawing) f = HERO_ATTACK + 1;
             else if (swinging) f = HERO_ATTACK + Math.min(3, (int) (swing * 4f));
-            else if (p.attackCharge > 0f) f = HERO_ATTACK;
             else f = HERO_IDLE + (int) (clock * (walking ? 9f : 3f)) % 4;
+            if (devPose >= 0 && devPose < frames.length) f = devPose;
             body = frames[f];
-            TextureRegion back = heroAway ? backs.of(thief, f) : null;
-            if (back != null) body = back;
-            ownBlade = true;
+            place = Math.max(0, Hands.place(f));
+            if (backs.made(thief)) {
+                // Their pictures with nothing in the fist. The arc of a blow is a blade's: a wand or a loaf leaves none.
+                int shown = place == Hands.BLOW && !(held instanceof Sword) ? Hands.PLAIN_BLOW : place;
+                TextureRegion bare = heroAway ? backs.back(shown) : null;
+                heroBehind = bare != null;
+                if (bare == null) bare = backs.front(shown);
+                if (bare != null) body = bare;
+                fist = backs.fist(place);
+            } else {
+                // Somebody else's pictures, with whatever is painted into their hand.
+                ownBlade = true;
+            }
         } else {
             TextureAtlas people = TextureAtlas.getCachedRegion("entity");
             TextureRegion[] regions = people == null ? null : people.getSpriteRegions();
             if (regions != null && regions.length > HERO_STILL) body = regions[HERO_STILL];
         }
 
-        // What is held out away from the camera is behind them, what is held out towards it before them.
-        if (away > 0f) {
-            held(p, across, away, cz, swinging, ownBlade, tint);
+        GL20 gl = Gdx.gl;
+        // Seen from behind, what they hold is beyond them: it is drawn first and they over it, fists and all. Seen
+        // from the front it is before them, and only the fist that is closed round it goes over it.
+        boolean beyond = heroBehind && !p.isDead;
+        // Their pictures face right, and a back is a front painted over, with the same outline: the hand held
+        // out ahead of them on the right, the other drawn back, low on the left. So a back goes to the right as
+        // well, up the screen, and both are turned about for the left.
+        heroTurned = heroLeft;
+        mouth(p, held, place, across, away, cz);
+        if (beyond) {
+            offhand(p, place, cz, tint);
+            held(p, held, place, across, away, cz, fighting || drawing, ownBlade, dt, tint);
             quads.flush();
         }
-        GL20 gl = Gdx.gl;
         if (body != null) {
-            float s = heroLeft ? -0.5f : 0.5f; // the picture faces right
+            float s = heroTurned ? -0.5f : 0.5f;
             // First them through whatever stands in front, all but solid, then them. Not through a stub: it hides
             // no more than their legs, and shown over it they would stand on the wall and not behind it.
             boolean behind = markStubs(gl, p);
@@ -3566,6 +3982,13 @@ final class World {
             gl.glEnable(GL20.GL_DEPTH_TEST);
             board(body, p.x, cz, p.y, -s, 0.5f, s, 0.5f, s, -0.5f, -s, -0.5f, upper);
             quads.lower(lower);
+            if (!beyond) {
+                if (!p.isDead) offhand(p, place, cz, tint);
+                if (held(p, held, place, across, away, cz, fighting || drawing, ownBlade, dt, tint) && fist != null) {
+                    board(fist, p.x, cz, p.y, -s, 0.5f, s, 0.5f, s, -0.5f, -s, -0.5f, upper);
+                    quads.lower(lower);
+                }
+            }
             float bright = feel == null || p.isDead ? 0f : feel.flash();
             if (bright > 0f && quads.flat(true)) {
                 board(body, p.x - cam.upX * 0.01f, cz + 0.01f, p.y - cam.upY * 0.01f, -s, 0.5f, s, 0.5f, s, -0.5f, -s, -0.5f, Quads.color(1f, 0.9f, 0.85f, 0.8f * bright));
@@ -3573,9 +3996,8 @@ final class World {
             }
         } else {
             board(white, p.x, cz, p.y, -0.2f, 0.2f, 0.2f, 0.2f, 0.2f, -0.2f, -0.2f, -0.2f, Quads.color(0.9f, 0.8f, 0.3f, 1f));
+            held(p, held, place, across, away, cz, fighting || drawing, ownBlade, dt, tint);
         }
-
-        if (away <= 0f) held(p, across, away, cz, swinging, ownBlade, tint);
         if (lit) quads.lit(false);
     }
 
@@ -3633,22 +4055,357 @@ final class World {
         return Math.max(0.6f, stub + 0.05f);
     }
 
-    /** What they hold, held out towards the cursor. The thief's pictures have a blade of their own. */
-    private void held(Player p, float across, float away, float cz, boolean swinging, boolean ownBlade, float tint) {
+    /** For trying things: one of the player's pictures, held still; less than nothing, none. */
+    static int devPose = -1;
+
+    /** Which way a blade lies in its picture, the grip at the bottom right and the point at the top left: degrees up from straight across. */
+    private static final float PICTURED = 135f;
+    /** Which way what they hold points now, in degrees up from straight ahead of them; not a number, nothing yet. */
+    private float heldTurn = Float.NaN;
+    private Item heldLast;
+
+    /**
+     * What they hold, in their right fist: the game's own picture of it in the hand, so a bow is seen drawn back.
+     * A weapon points as the fist of each of their pictures points, and what is shot or cast points at the cursor
+     * while they fight. Anything else is held upright. False if nothing was drawn.
+     */
+    private boolean held(Player p, Item held, int place, float across, float away, float cz, boolean fighting,
+            boolean ownBlade, float dt, float tint) {
+        if (held == null) {
+            heldLast = null;
+            return false;
+        }
+        // Somebody else's pictures have a blade of their own painted in.
+        if (ownBlade && held instanceof Sword) return false;
+        TextureRegion picture = null;
+        float size = 0.5f;
+        try {
+            picture = held.getHeldInventoryTextureRegion(p.handAnimation != null ? p.handAnimation.getTexOffset() : 0);
+            size = span(held.getTextureAtlas());
+        } catch (RuntimeException unknown) {
+            // A picture the sheet does not have: the one it lies on the ground with.
+        }
+        if (picture == null) picture = itemRegion(held);
+        if (picture == null) return false;
+
+        float points = Hands.points(place), gripX, gripY, turn;
+        boolean weapon = held instanceof Weapon;
+        if (held instanceof Bow) {
+            // By the middle of the stave, which stands upright beside them at rest, the string to them: the arrow
+            // lies along the picture as a blade does.
+            gripX = gripY = 0.34f;
+            points -= 84f;
+        } else if (held instanceof Wand) {
+            gripX = gripY = 0.72f;
+        } else if (weapon) {
+            gripX = gripY = 0.84f;
+        } else {
+            gripX = 0.5f;
+            gripY = 0.62f;
+        }
+        if (weapon && !(held instanceof Sword) && fighting && !p.isDead) points = aimed(away, heroTurned ? -across : across);
+        // Round to where it points by the shorter way, and not all at once: a blow is a sweep, from behind them
+        // down through what is before them.
+        if (held != heldLast || Float.isNaN(heldTurn) || p.isDead) heldTurn = points;
+        heldLast = held;
+        float round = ((points - heldTurn) % 360f + 540f) % 360f - 180f;
+        heldTurn += round * Math.min(1f, dt * 26f);
+        // A bottle or a loaf is not swung about: it stays as it is in its picture, until it lies by them.
+        turn = weapon ? heldTurn - PICTURED : p.isDead ? -90f : 0f;
+        inHand(picture, size, gripX, gripY, turn, Hands.gripX(place), Hands.gripY(place), p, cz, tint);
+        return true;
+    }
+
+    /** Which way what shoots points at the cursor, as it is in their picture, which may be turned about; and never far down, to either side. */
+    private static float aimed(float away, float ahead) {
+        float points = (float) Math.toDegrees(Math.atan2(away, ahead));
+        if (points < Hands.LOWEST) points = points > -90f ? Hands.LOWEST : Math.min(points, -180f - Hands.LOWEST);
+        return points;
+    }
+
+    /** Where a shot leaves what they hold (level x and y, and how high), and what that is: nothing, if it does not shoot. */
+    private float mouthX, mouthY, mouthZ;
+    private Item mouthOf;
+    /** How far along its picture a wand or a gun ends, across and down alike: its grip is at the other end. */
+    private static final float TIP = 0.22f;
+    /** A shot starts no farther from their middle than this along the ground: not beyond somebody who stands against them. */
+    private static final float ARM = 0.45f;
+    /**
+     * How far under where the game keeps a held bow, wand or gun its shot is seen to start. Measured: the game
+     * starts an arrow or a spell a tenth above the thing, and draws an arrow 0.7 under its own height and a spell
+     * 0.34 under. A gun's shot the game itself aims a tenth lower than a wand's.
+     */
+    private static final float BOW_UNDER = 0.6f, WAND_UNDER = 0.24f, GUN_UNDER = 0.34f;
+    private final com.badlogic.gdx.math.Vector3 speck = new com.badlogic.gdx.math.Vector3(0.05f, 0.05f, 0.05f);
+    /** For the dev tools: the last place a shot was started from, and the shot that came of it. */
+    static boolean devShots;
+    String shot = "null";
+    private Entity shotSeen;
+    private float armedX, armedY, armedZ;
+    private boolean armed;
+
+    /**
+     * Where a shot leaves what they hold, as they stand when they shoot: turned to the cursor, the bow, wand or
+     * gun pointed at it. An arrow leaves the middle of the stave, anything else the far end of what casts it.
+     */
+    private void mouth(Player p, Item held, int place, float across, float away, float cz) {
+        mouthOf = null;
+        if (p.isDead || !(held instanceof Bow || held instanceof Wand || held instanceof Gun)) return;
+        boolean left = Math.abs(across) > TURN ? across < 0f : heroLeft;
+        float a = Hands.gripX(place) / Hands.SIZE - 0.5f, u = 0.5f - Hands.gripY(place) / Hands.SIZE;
+        if (!(held instanceof Bow)) {
+            float size = 0.5f;
+            try {
+                size = span(held.getTextureAtlas());
+            } catch (RuntimeException unknown) {
+                // As big as most.
+            }
+            double turn = Math.toRadians(aimed(away, left ? -across : across) - PICTURED);
+            float cos = (float) Math.cos(turn), sin = (float) Math.sin(turn);
+            float along = ((held instanceof Wand ? 0.72f : 0.84f) - TIP) * size;
+            a -= along * (cos + sin);
+            u += along * (cos - sin);
+        }
+        if (left) a = -a;
+        mouthX = p.x + a * cam.rightX + u * cam.leanBack * cam.upX;
+        mouthY = p.y + a * cam.rightY + u * cam.leanBack * cam.upY;
+        mouthZ = cz + u * cam.leanUp;
+        mouthOf = held;
+    }
+
+    /**
+     * Before the game's turn: what shoots is put where it is drawn. The game keeps a held thing where the hand
+     * is in first person, a little to one side of the eye, and starts an arrow or a spell from there towards
+     * what is aimed at. From above that is the middle of the player; so it is moved to the bow or the end of the
+     * wand they are seen with, and the shot leaves that and still goes where the cursor is. The game puts it
+     * back as it draws, and where the shot would start in a wall it is left there.
+     */
+    void arm(Level level, Player p, Controls controls) {
+        // What was shot in the game's last turn left the place of the turn before.
+        boolean was = armed;
+        float wasX = armedX, wasY = armedY;
+        armed = false;
+        place(level, p);
+        steer(level, p, controls, was && armed, wasX, wasY);
+        if (devShots) watch(level, p);
+    }
+
+    private void place(Level level, Player p) {
+        Item held = mouthOf;
+        mouthOf = null;
+        if (held == null || p == null || p.isDead || held != p.GetHeldItem()) return;
+        float x = mouthX, y = mouthY, dx = x - p.x, dy = y - p.y, far = (float) Math.sqrt(dx * dx + dy * dy);
+        if (far > ARM) {
+            x = p.x + dx * ARM / far;
+            y = p.y + dy * ARM / far;
+        }
+        float z = mouthZ + (held instanceof Bow ? BOW_UNDER : held instanceof Wand ? WAND_UNDER : GUN_UNDER);
+        // As the game asks of a shot at each step: where it is seen to start is to be in the open, and so is
+        // the way there. The game counts a thing's height half a tile over its foot.
+        float from = mouthZ + 0.5f;
+        if (!level.isFree(x, y, from, speck, 0f, false, null)) return;
+        if (!level.isFree((x + p.x) * 0.5f, (y + p.y) * 0.5f, from, speck, 0f, false, null)) return;
+        held.x = x;
+        held.y = y;
+        held.z = z;
+        armed = true;
+        armedX = x;
+        armedY = y;
+        armedZ = mouthZ;
+    }
+
+    /** The player's shots in the air, to know a new one by. */
+    private ObjectSet<Entity> shots = new ObjectSet<Entity>(), shotsNow = new ObjectSet<Entity>();
+    private final Array<Entity> justShot = new Array<Entity>();
+    /** A shot is turned towards a point no nearer than this, and by no more than this (radians). */
+    private static final float NEAREST = 1.5f, MOST = 0.6f;
+
+    /**
+     * A shot that has just left the bow or the wand is turned, along the ground, to pass through what is aimed
+     * at. The game sends it from where the thing is held towards whatever lies behind the middle of its own
+     * picture, a long way past a monster or a cursor on open ground: from the hand by the eye that passes close
+     * enough, from a wand held out to one side it would pass beside. The scatter of a gun's shots is left as it
+     * is: they are all turned alike.
+     *
+     * How steeply it flies is set too. In first person the player looks up or down to aim; from above there is
+     * only the way along the ground, and the game's own line from the hand rises to meet the eye's, which takes
+     * a shot from a wand held high over the head of anything a tile away. So it is sent at the middle of the
+     * monster it is meant for; or of the first one standing in its way; or, with none, to pass at the height of
+     * a body over the ground where the cursor is.
+     */
+    private void steer(Level level, Player p, Controls controls, boolean placed, float fromX, float fromY) {
+        justShot.clear();
+        shotsNow.clear();
+        Array<Entity> list = level.entities;
+        for (int i = 0; list != null && i < list.size; i++) {
+            Entity e = list.get(i);
+            Entity owner = e instanceof Projectile ? ((Projectile) e).owner : e instanceof Missile ? ((Missile) e).owner : null;
+            if (owner != p || !e.isActive) continue;
+            shotsNow.add(e);
+            // New, and still where it started: not one that was in the air as the level was come back to.
+            if (!shots.contains(e) && Math.abs(e.x - fromX) + Math.abs(e.y - fromY) < 0.5f) justShot.add(e);
+        }
+        ObjectSet<Entity> swap = shots;
+        shots = shotsNow;
+        shotsNow = swap;
         Item held = p.GetHeldItem();
-        if (held == null || p.isDead) return;
-        if (ownBlade && held.getClass().getSimpleName().equals("Sword")) return;
-        TextureRegion item = itemRegion(held);
-        if (item == null) return;
-        float sweep = swinging ? (float) Math.sin(swing * Math.PI) * 1.1f - 0.55f : 0f;
-        float angle = (float) Math.atan2(away, across) + sweep;
-        float reach = 0.4f, half = 0.28f;
-        float cx = (float) Math.cos(angle) * reach, cy = (float) Math.sin(angle) * reach - 0.12f;
-        // Item pictures run from the grip at the bottom left to the tip at the top right.
-        float rx = (float) Math.cos(angle - Math.PI / 4) * half, ry = (float) Math.sin(angle - Math.PI / 4) * half;
-        float ux = (float) Math.cos(angle + Math.PI / 4) * half, uy = (float) Math.sin(angle + Math.PI / 4) * half;
-        board(item, p.x, cz + 0.01f, p.y, cx - rx + ux, cy - ry + uy, cx + rx + ux, cy + ry + uy,
-                cx + rx - ux, cy + ry - uy, cx - rx - ux, cy - ry - uy, tint);
+        if (justShot.size == 0 || !placed || !(held instanceof Weapon)) return;
+        float tx = controls.shotX - p.x, ty = controls.shotY - p.y, far = (float) Math.sqrt(tx * tx + ty * ty);
+        if (far < 0.3f) return;
+        // Which way the game sent it: as it works that out itself, from where the thing is now.
+        com.badlogic.gdx.math.Vector3 sent = null;
+        try {
+            sent = ((Weapon) held).getCrosshairDirection(held instanceof Bow ? -0.35f : held instanceof Wand ? -0.3f : -0.4f);
+        } catch (RuntimeException unknown) {
+            // As below.
+        }
+        if (sent == null && Game.camera != null) sent = Game.camera.direction;
+        if (sent == null || Math.abs(sent.x) + Math.abs(sent.z) < 0.001f) return;
+        float reach = Math.max(far, NEAREST) / far;
+        double turn = Math.atan2(p.y + ty * reach - held.y, p.x + tx * reach - held.x) - Math.atan2(sent.z, sent.x);
+        turn = ((turn + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+        turn = Math.max(-MOST, Math.min(MOST, turn));
+        float cos = (float) Math.cos(turn), sin = (float) Math.sin(turn);
+        for (int i = 0; i < justShot.size; i++) {
+            Entity e = justShot.get(i);
+            float xa = e.xa, ya = e.ya;
+            e.xa = xa * cos - ya * sin;
+            e.ya = xa * sin + ya * cos;
+            pitch(level, p, controls, e, i == 0);
+        }
+        steered = (float) turn;
+    }
+
+    /** How fast the game pulls down a shot that falls, a tick; and how far to the side of its way a monster is still in it. */
+    private static final float SHOT_FALL = 0.0035f, IN_THE_WAY = 0.2f;
+    private float pitchSlope;
+
+    /**
+     * A shot's rise or fall, for where it is to pass (see steer). The first of a volley is worked out and the
+     * rest are turned by as much, so that a gun's shots stay as scattered as the game made them.
+     */
+    private void pitch(Level level, Player p, Controls controls, Entity e, boolean first) {
+        float speed = (float) Math.sqrt(e.xa * e.xa + e.ya * e.ya);
+        if (speed < 0.01f) return;
+        if (!first) {
+            e.za += pitchSlope * speed;
+            return;
+        }
+        float dx = e.xa / speed, dy = e.ya / speed, far = 0f, high = 0f;
+        Entity at = controls.shotFor;
+        if (at != null) {
+            far = (at.x - e.x) * dx + (at.y - e.y) * dy;
+            if (far < 0.05f) at = null;
+        }
+        Array<Entity> list = level.entities;
+        for (int i = 0; at == null && list != null && i < list.size; i++) {
+            Entity m = list.get(i);
+            if (!(m instanceof Monster) || !m.isActive || ((Monster) m).hp <= 0 || m.collision == null) continue;
+            float along = (m.x - e.x) * dx + (m.y - e.y) * dy, across = Math.abs((m.x - e.x) * dy - (m.y - e.y) * dx);
+            if (along < 0.05f || along > 16f || across > Math.max(m.collision.x, m.collision.y) + IN_THE_WAY) continue;
+            if (far > 0f && along >= far) continue;
+            // Not one on another floor that the line only passes under or over.
+            float middle = m.z + m.collision.z * 0.4f;
+            if (Math.abs(middle - e.z) > 0.6f + along) continue;
+            far = along;
+            high = middle;
+        }
+        if (at != null) {
+            high = at.z + (at.collision != null ? at.collision.z * 0.4f : 0.25f);
+        } else if (far <= 0f) {
+            float tx = controls.shotX - e.x, ty = controls.shotY - e.y;
+            far = Math.max(NEAREST, tx * dx + ty * dy);
+            Tile t = level.getTileOrNull((int) Math.floor(controls.shotX), (int) Math.floor(controls.shotY));
+            // A thing's own height is half a tile over the floor it stands on.
+            high = t != null && !t.blockMotion ? t.getFloorHeight(controls.shotX, controls.shotY) + 0.5f + 0.2f : p.z + 0.2f;
+            // Onto a floor well under or over their own it is not thrown at their feet: no steeper than this.
+            high = Math.max(e.z - far * 0.8f, Math.min(e.z + far * 0.8f, high));
+        }
+        float ticks = Math.max(1f, far / speed);
+        boolean falls = e instanceof Missile || !e.floating;
+        float was = e.za;
+        e.za = (high - e.z) / ticks + (falls ? 0.5f * SHOT_FALL * ticks : 0f);
+        e.za = Math.max(-speed * 1.2f, Math.min(speed * 1.2f, e.za));
+        pitchSlope = (e.za - was) / speed;
+    }
+
+    private float steered;
+
+    /** For the dev tools: whether what they hold was last put where it is drawn. */
+    String armed() {
+        return armed ? "[" + armedX + "," + armedY + "," + armedZ + "]" : "null";
+    }
+
+    /** For the dev tools: where the shot last seen is now. */
+    String shotNow() {
+        Entity e = shotSeen;
+        return e == null ? "null" : "[" + e.x + "," + e.y + "," + e.z + "," + e.isActive + "]";
+    }
+
+    /** For the dev tools: a shot of the player's seen for the first time, with where it was to start. */
+    private void watch(Level level, Player p) {
+        Array<Entity> list = level.entities;
+        for (int i = list == null ? -1 : list.size - 1; i >= 0; i--) {
+            Entity e = list.get(i);
+            Entity owner = e instanceof Projectile ? ((Projectile) e).owner
+                    : e instanceof Missile ? ((Missile) e).owner : null;
+            if (owner != p && !(e instanceof Projectile && Math.abs(e.x - p.x) + Math.abs(e.y - p.y) < 2f)) continue;
+            if (Math.abs(e.xa) + Math.abs(e.ya) + Math.abs(e.za) < 0.05f) continue;
+            if (e != shotSeen) {
+                shotSeen = e;
+                boolean flat = sprite(e);
+                shot = "{\"kind\":\"" + e.getClass().getSimpleName() + "\",\"armed\":" + armed + ",\"start\":[" + armedX + "," + armedY + "," + armedZ
+                        + "],\"at\":[" + e.x + "," + e.y + "," + e.z + "],\"going\":[" + e.xa + "," + e.ya + "," + e.za + "],\"seenAbove\":"
+                        + (flat ? String.valueOf(spriteMiddle - e.z) : "null") + ",\"steered\":" + steered + ",\"player\":[" + p.x + "," + p.y + "," + p.z + "]}";
+            }
+            return;
+        }
+    }
+
+    /**
+     * What they carry in the other hand, a shield or a lantern, unless both hands are on the weapon. It is seen
+     * from its front, and from behind when they are: the game has a picture of a shield's back, for the hand.
+     * False if nothing was drawn.
+     */
+    private boolean offhand(Player p, int place, float cz, float tint) {
+        Item off = p.GetHeldOffhandItem();
+        if (off == null || p.isHoldingTwoHanded()) return false;
+        TextureRegion picture = null;
+        float size = 0.5f;
+        try {
+            TextureAtlas sheet = off.getTextureAtlas();
+            picture = heroBehind || sheet == null ? off.getHeldInventoryTextureRegion(0) : sheet.getSprite(off.tex);
+            size = span(sheet);
+        } catch (RuntimeException unknown) {
+            // As above.
+        }
+        if (picture == null) picture = itemRegion(off);
+        if (picture == null) return false;
+        // By its middle, a little over the fist: its rim comes down to their feet and no lower.
+        inHand(picture, size, 0.5f, 0.5f, 0f, Hands.offX(place), Hands.offY(place) - 2.5f, p, cz, tint);
+        return true;
+    }
+
+    /** How much of a tile a picture of a sheet is across, as the game draws it. */
+    private static float span(TextureAtlas sheet) {
+        return sheet != null && sheet.scale > 0.1f && sheet.scale <= 1f ? sheet.scale : 0.5f;
+    }
+
+    /**
+     * A picture so big across, turned so many degrees, with one point of it (across and down, of one) on a dot of
+     * the player's picture. It is turned about as they are.
+     */
+    private void inHand(TextureRegion picture, float size, float gripX, float gripY, float turn, float dotX, float dotY,
+            Player p, float cz, float tint) {
+        float cos = (float) Math.cos(Math.toRadians(turn)) * size, sin = (float) Math.sin(Math.toRadians(turn)) * size;
+        float way = heroTurned ? -1f : 1f, atX = dotX / Hands.SIZE - 0.5f, atY = 0.5f - dotY / Hands.SIZE;
+        // Each corner from the point: so far across the picture and so far up it, turned.
+        float l = -gripX, r = 1f - gripX, t = gripY, b = gripY - 1f;
+        board(picture, p.x, cz, p.y,
+                way * (atX + l * cos - t * sin), atY + l * sin + t * cos,
+                way * (atX + r * cos - t * sin), atY + r * sin + t * cos,
+                way * (atX + r * cos - b * sin), atY + r * sin + b * cos,
+                way * (atX + l * cos - b * sin), atY + l * sin + b * cos, tint);
     }
 
     /**
