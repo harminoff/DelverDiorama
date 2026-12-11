@@ -39,7 +39,9 @@ import com.interrupt.dungeoneer.overlays.OverlayManager;
  * From above the keys move the player up, down, left and right on the screen, and the mouse moves a cursor
  * the player faces. So this sits between the keyboard and the game: the walking keys never reach the game
  * (which would walk relative to the facing), and the same push the game would give is given here, along the
- * screen. Everything else goes through untouched.
+ * screen. Two more keys turn the view a quarter round, and those are kept from the game as well: what the
+ * game had on them (it has Q to drop and E to use) is given a key nobody has, for as long as the view from
+ * above is on. Everything else goes through untouched.
  *
  * The cursor is this mod's own. The game keeps the real mouse pointer caught while playing, as it does in
  * first person, and that is left alone: the game's own rules about clicks then hold as they are (a click
@@ -57,6 +59,25 @@ final class Controls implements InputProcessor {
     /** While true the walking keys are kept from the game. */
     boolean swallow;
     private final boolean[] held = new boolean[300];
+
+    /** The keys that turn the view, from the player's settings; 0 for none. */
+    int turnLeftKey, turnRightKey;
+    /** Quarters the player has asked the view to turn since {@link #turnTaken}: more than 0 to the left. */
+    private int turnAsked;
+    /**
+     * The game's own keys that are this mod's while the view from above is on, the key each one's action has
+     * moved to, and whether the game has been told that one is down.
+     */
+    private final int[] movedFrom = new int[2], movedTo = new int[2];
+    private final boolean[] movedDown = new boolean[2];
+    private int movedCount;
+    /** Keys for an action that has had to move, in the order they are tried: by the left hand, and free in the game as it comes. */
+    private static final int[] SPARE = {
+        com.badlogic.gdx.Input.Keys.F, com.badlogic.gdx.Input.Keys.G, com.badlogic.gdx.Input.Keys.R, com.badlogic.gdx.Input.Keys.X,
+        com.badlogic.gdx.Input.Keys.C, com.badlogic.gdx.Input.Keys.V, com.badlogic.gdx.Input.Keys.Z, com.badlogic.gdx.Input.Keys.T,
+    };
+    /** The keys of this mod's that are not the turning ones: an action is not moved onto one of them. */
+    int[] ownKeys = {};
 
     /** The cursor, in pixels from the top left. */
     float cursorX = -1f, cursorY;
@@ -120,11 +141,108 @@ final class Controls implements InputProcessor {
             held[key] = Gdx.input.isKeyPressed(key);
             game.keysDown[key] = false;
         }
+        // The game's keys may have been changed in its options since.
+        release();
+        move();
+        for (int i = 0; i < movedCount; i++) {
+            if (movedFrom[i] < game.keysDown.length) game.keysDown[movedFrom[i]] = false;
+        }
+        turnAsked = 0;
     }
 
     void letGo() {
         swallow = false;
         java.util.Arrays.fill(held, false);
+        release();
+        movedCount = 0;
+        turnAsked = 0;
+    }
+
+    /** A moved action whose key is still down is let go for the game: it would never hear of it otherwise. */
+    private void release() {
+        for (int i = 0; i < movedCount; i++) {
+            if (movedDown[i] && game != null) game.keyUp(movedFrom[i]);
+            movedDown[i] = false;
+        }
+    }
+
+    /**
+     * Finds what the game has on the turning keys, and a key for each such action to move to. An action of
+     * walking is not moved: a turning key set to one of those is the game's still, and turns nothing.
+     */
+    private void move() {
+        movedCount = 0;
+        for (int n = 0; n < 2; n++) {
+            int key = n == 0 ? turnRightKey : turnLeftKey;
+            if (key <= 0 || walks(key) || (n == 1 && key == turnRightKey) || !Actions.keyBindings.containsValue(key)) continue;
+            for (int spare : SPARE) {
+                boolean free = spare != turnLeftKey && spare != turnRightKey && !Actions.keyBindings.containsValue(spare);
+                for (int own : ownKeys) free &= spare != own;
+                for (int i = 0; i < movedCount; i++) free &= spare != movedTo[i];
+                if (!free) continue;
+                movedFrom[movedCount] = key;
+                movedTo[movedCount++] = spare;
+                break;
+            }
+        }
+    }
+
+    /** 1 for the key that turns the view to the left, -1 for the one that turns it to the right, else 0. */
+    private int turns(int code) {
+        if (code <= 0 || walks(code)) return 0;
+        return code == turnLeftKey ? 1 : code == turnRightKey ? -1 : 0;
+    }
+
+    /** The game's key for the key pressed: its own, unless it is one an action has moved to. */
+    private int gameKey(int code, boolean down) {
+        for (int i = 0; i < movedCount; i++) {
+            if (movedTo[i] != code) continue;
+            movedDown[i] = down;
+            return movedFrom[i];
+        }
+        return code;
+    }
+
+    /** The key a player presses for one of the game's: its own, unless the view from above has moved its action. */
+    int playerKey(int code) {
+        for (int i = 0; swallow && i < movedCount; i++) {
+            if (movedFrom[i] == code) return movedTo[i];
+        }
+        return code;
+    }
+
+    /** The key an action of the game's has moved to while the view from above is on, by its name, or null if it has not moved. */
+    String movedName(Actions.Action action) {
+        Integer key = Actions.keyBindings.get(action);
+        if (key == null || !swallow) return null;
+        int now = playerKey(key);
+        if (now == key) return null;
+        String name = com.interrupt.dungeoneer.input.ReadableKeys.keyNames.get(now);
+        return name != null ? name : com.badlogic.gdx.Input.Keys.toString(now);
+    }
+
+    /** What the player is to be told of the turning keys as a game starts, after what else they are told; nothing with none set. */
+    String turnHint() {
+        if (turnLeftKey <= 0 && turnRightKey <= 0) return "";
+        // On a line of its own: the game writes a message on one line however long it is, and off the screen's edge.
+        StringBuilder s = new StringBuilder("\n");
+        if (turnLeftKey > 0) s.append(com.badlogic.gdx.Input.Keys.toString(turnLeftKey));
+        if (turnLeftKey > 0 && turnRightKey > 0) s.append(" and ");
+        if (turnRightKey > 0) s.append(com.badlogic.gdx.Input.Keys.toString(turnRightKey));
+        s.append(" turn the view");
+        // What has had to move, by what the game calls it.
+        for (Actions.Action action : new Actions.Action[] {Actions.Action.USE, Actions.Action.DROP, Actions.Action.JUMP, Actions.Action.INVENTORY, Actions.Action.MAP, Actions.Action.ATTACK}) {
+            String name = movedName(action);
+            if (name != null) s.append(", ").append(name).append(" is ").append(action.toString().toLowerCase());
+        }
+        return s.toString();
+    }
+
+    /** The quarters the view is to turn, asked for since this was last called. */
+    int turnTaken() {
+        int asked = turnAsked;
+        turnAsked = 0;
+        return asked;
     }
 
     private static boolean walks(int code) {
@@ -168,6 +286,14 @@ final class Controls implements InputProcessor {
             if (code > 0 && code < held.length) held[code] = true;
             return false;
         }
+        if (swallow) {
+            int turn = turns(code);
+            if (turn != 0) {
+                turnAsked += turn;
+                return false;
+            }
+            code = gameKey(code, true);
+        }
         boolean before = game.isAttackPressed(), taken = game.keyDown(code);
         if (!before) pressed();
         return taken;
@@ -176,6 +302,10 @@ final class Controls implements InputProcessor {
     @Override
     public boolean keyUp(int code) {
         if (code > 0 && code < held.length) held[code] = false;
+        if (swallow) {
+            if (turns(code) != 0) return false;
+            code = gameKey(code, false);
+        }
         return game.keyUp(code);
     }
 

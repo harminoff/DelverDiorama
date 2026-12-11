@@ -40,7 +40,8 @@ import java.lang.reflect.Field;
  *  - works out what the player can see ({@link Sight}), and after the game has drawn the world draws the
  *    wall tops, the dark over what is out of sight, and the player ({@link World}).
  *
- * F6 switches between this and the game's own first-person view at any time. It runs only where a code mod
+ * F6 switches between this and the game's own first-person view at any time, and Q and E turn the view from
+ * above a quarter round. It runs only where a code mod
  * loader is installed in delver.jar. If anything here fails a few times it switches itself off and the game
  * carries on in first person.
  */
@@ -64,6 +65,7 @@ public final class Main implements Runnable {
     private int unanswered;
     private TopCamera settled;
     private final Cursor cursor = new Cursor();
+    private final int[] ownKeys = new int[4];
     private final TiltShift tiltShift = new TiltShift();
     private final com.badlogic.gdx.math.Vector3 focus = new com.badlogic.gdx.math.Vector3();
 
@@ -187,6 +189,13 @@ public final class Main implements Runnable {
         }
         settings.tick(Gdx.graphics.getDeltaTime());
         controls.pad = pad;
+        controls.turnLeftKey = settings.turnLeftKey;
+        controls.turnRightKey = settings.turnRightKey;
+        ownKeys[0] = settings.toggleKey();
+        ownKeys[1] = settings.tiltShiftKey();
+        ownKeys[2] = settings.zoomOutKey;
+        ownKeys[3] = settings.zoomInKey;
+        controls.ownKeys = ownKeys;
         pad.frame(game, Math.min(Gdx.graphics.getDeltaTime(), 0.1f));
         if (Gdx.input.isKeyJustPressed(settings.toggleKey()) || pad.viewTaken()) {
             wanted = !wanted;
@@ -252,10 +261,14 @@ public final class Main implements Runnable {
             greeted = game;
             if (pad.active) Game.ShowMessage("Delver Diorama: " + Pad.name(settings.padViewButton) + " first person, up and down on the D-pad zoom", 5f);
             else Game.ShowMessage("Delver Diorama: " + Input.Keys.toString(settings.toggleKey()) + " first person, "
-                    + Input.Keys.toString(settings.zoomOutKey) + " and " + Input.Keys.toString(settings.zoomInKey) + " zoom", 5f);
+                    + Input.Keys.toString(settings.zoomOutKey) + " and " + Input.Keys.toString(settings.zoomInKey) + " zoom" + controls.turnHint(), 7f);
         }
         boolean playing = Controls.playing(game);
         boolean mapped = Doom.mapOpen();
+        // The view turns a quarter round for each press: not under a menu, nor under Doom Delver's map.
+        int turn = controls.turnTaken() + pad.turnTaken();
+        if (playing && !mapped) TopCamera.turn(turn);
+        TopCamera.turning(Math.min(Gdx.graphics.getDeltaTime(), 0.1f));
         if (playing) {
             float step = 1f + 1.5f * Math.min(Gdx.graphics.getDeltaTime(), 0.1f);
             float before = top.tilesHigh;

@@ -9,7 +9,8 @@ import com.interrupt.dungeoneer.game.Level;
 import com.interrupt.dungeoneer.gfx.GlRenderer;
 
 /**
- * The camera the game draws the world with: above and south of the player, looking down at them at a slant.
+ * The camera the game draws the world with: above and to one side of the player, looking down at them at a
+ * slant. Which side is the player's to choose, a quarter of the way round at a time ({@link #turn}).
  *
  * The game's renderer has one camera field, which it points out of the player's eyes every frame and then asks
  * to update itself. This camera is put in that field. When it is asked to update it throws away where the game
@@ -29,12 +30,39 @@ import com.interrupt.dungeoneer.gfx.GlRenderer;
 final class TopCamera extends PerspectiveCamera {
     /**
      * The one view there is, an isometric one: which way the camera looks along the ground (0 north, 45
-     * north-west), how steeply it looks down, its field of view, and how far sprites lean back to meet it. The
+     * north-west; the player turns it by quarters, to 135, 225 and 315), how steeply it looks down, its field
+     * of view, and how far sprites lean back to meet it. The
      * lens is a wide one, from near by, not the flat one of a map: what stands higher is a little larger and
      * leans away from the middle of the screen, and the levels slide over one another as the camera moves.
      * (Not final: the dev tools try others.)
      */
     static float yawDegrees = 45f, pitchDegrees = 48f, fieldDegrees = 24f, leanDegrees = 22f;
+    /** Where a turn asked for is to end, or NaN when the camera is not turning. */
+    private static float yawTo = Float.NaN;
+    /** How fast a turn closes: nine tenths of a quarter in a fifth of a second. */
+    private static final float TURN = 11f;
+
+    /**
+     * Turns the view about the player by so many quarters: more than 0 to the left (what was on the left of
+     * the screen comes to the top), less to the right. Asked again before it is done, it goes on from where
+     * the turn was to end.
+     */
+    static void turn(int quarters) {
+        if (quarters == 0) return;
+        yawTo = (Float.isNaN(yawTo) ? yawDegrees : yawTo) + 90f * quarters;
+    }
+
+    /** Once a frame, before the world is drawn: a turn asked for goes on, quickly at first and gently to its end. */
+    static void turning(float dt) {
+        if (Float.isNaN(yawTo)) return;
+        float left = yawTo - yawDegrees;
+        if (Math.abs(left) > 0.3f) {
+            yawDegrees += left * (1f - (float) Math.exp(-dt * TURN));
+            return;
+        }
+        yawDegrees = ((yawTo % 360f) + 360f) % 360f;
+        yawTo = Float.NaN;
+    }
     /** What the first-person game's projection multiplies an up-and-down distance by; lights are sized to it. */
     private static final float LIGHT_SCALE = 1.43f * 0.72f; // a little under: lights reach further, seen from afar
 
@@ -300,7 +328,7 @@ final class TopCamera extends PerspectiveCamera {
         direction.set(upX * leanUp, -leanBack * 10f, upY * leanUp).nor();
         up.setZero();
 
-        // Fog is by the shaders' own depth number: clear round the player, fading far to the north.
+        // Fog is by the shaders' own depth number: clear round the player, fading far up the screen.
         GlRenderer.fogStart = depthNumber(hereX + upX * 10f, fh - 0.5f, hereY + upY * 10f);
         GlRenderer.fogEnd = depthNumber(hereX + upX * 22f, fh - 0.5f, hereY + upY * 22f);
         fogTaken = true;

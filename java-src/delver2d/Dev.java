@@ -432,6 +432,11 @@ final class Dev {
             return "{\"yaw\":" + TopCamera.yawDegrees + ",\"pitch\":" + TopCamera.pitchDegrees
                     + ",\"fov\":" + TopCamera.fieldDegrees + ",\"lean\":" + TopCamera.leanDegrees + "}";
         }
+        if (path.equals("/turn")) {
+            // The view a quarter round, as the turning keys do it: by=1 to the left, by=-1 to the right.
+            TopCamera.turn((int) number(ask, "by", 1f));
+            return "{\"yaw\":" + TopCamera.yawDegrees + "}";
+        }
         if (path.equals("/upper")) {
             Veil.upper = number(ask, "on", 1f) > 0f;
             return "{\"upper\":" + Veil.upper + "}";
@@ -469,7 +474,8 @@ final class Dev {
             int code = ask.containsKey("code") ? (int) number(ask, "code", 0f) : Actions.keyBindings.get(Actions.Action.valueOf(name));
             GameInput input = app.input;
             // By way of this mod, as a real key comes.
-            if (Gdx.input.getInputProcessor() != null) Gdx.input.getInputProcessor().keyDown(code);
+            // An action named is asked for with the key a player would press for it: from above that may be another.
+            if (Gdx.input.getInputProcessor() != null) Gdx.input.getInputProcessor().keyDown(ask.containsKey("code") ? code : m.controls.playerKey(code));
             else input.keyDown(code);
             holdKey = code;
             holdUntil = System.currentTimeMillis() + (long) number(ask, "ms", 120f);

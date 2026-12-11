@@ -18,6 +18,8 @@ final class Settings {
 
     int toggleKey = Input.Keys.F6, zoomOutKey = Input.Keys.MINUS, zoomInKey = Input.Keys.EQUALS;
     int tiltShiftKey = Input.Keys.F9;
+    /** The keys that turn the view a quarter round, to the left and to the right. */
+    int turnLeftKey = Input.Keys.Q, turnRightKey = Input.Keys.E;
     /** Buttons of a controller, as the game's own options number them; less than 0 for none. */
     int padViewButton = 6, padTiltShiftButton = 9, padMenuButton = 1;
     float zoom = 11f;
@@ -66,6 +68,8 @@ final class Settings {
             zoomOutKey = key(read.get("zoomoutkey"), zoomOutKey);
             zoomInKey = key(read.get("zoominkey"), zoomInKey);
             tiltShiftKey = key(read.get("tiltshiftkey"), tiltShiftKey);
+            turnLeftKey = keyOrNone(read.get("turnleftkey"), turnLeftKey);
+            turnRightKey = keyOrNone(read.get("turnrightkey"), turnRightKey);
             padViewButton = (int) number(read.get("padviewbutton"), padViewButton, -1f, 40f);
             padTiltShiftButton = (int) number(read.get("padtiltshiftbutton"), padTiltShiftButton, -1f, 40f);
             padMenuButton = (int) number(read.get("padmenubutton"), padMenuButton, -1f, 40f);
@@ -94,7 +98,7 @@ final class Settings {
             hitFlash = flag(read.get("hitflash"), hitFlash);
             // A file from an older version of the mod has not got every line, or has lines for the views and
             // the lens there were once a choice of: it is written out whole.
-            if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || !read.containsKey("nearwalls") || !read.containsKey("standingwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || read.containsKey("viewkey") || read.containsKey("view") || read.containsKey("seethroughwalls")) write(file);
+            if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || !read.containsKey("nearwalls") || !read.containsKey("standingwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || !read.containsKey("turnleftkey") || read.containsKey("viewkey") || read.containsKey("view") || read.containsKey("seethroughwalls")) write(file);
         } catch (Throwable unreadable) {
             System.out.println("[Delver Diorama] settings not read, defaults used: " + unreadable);
         }
@@ -130,6 +134,9 @@ final class Settings {
         s.append("zoomOutKey = ").append(Input.Keys.toString(zoomOutKey)).append("\n");
         s.append("zoomInKey = ").append(Input.Keys.toString(zoomInKey)).append("\n");
         s.append("tiltShiftKey = ").append(Input.Keys.toString(tiltShiftKey)).append("\n");
+        s.append("# Turn the view a quarter round. A key the game has for something of its own (as it has Q to drop and E to use) is this mod's while the view from above is on, and the game's action moves to a key nobody has: the mod says which as a game starts. To keep the game's keys as they are, name other keys here, or None\n");
+        s.append("turnLeftKey = ").append(name(turnLeftKey)).append("\n");
+        s.append("turnRightKey = ").append(name(turnRightKey)).append("\n");
         s.append("# Buttons of a controller, by the numbers the game's gamepad options show, or -1 for none: the view, tilt-shift, and back in menus (in play, Doom Delver's menu)\n");
         s.append("padViewButton = ").append(padViewButton).append("\n");
         s.append("padTiltShiftButton = ").append(padTiltShiftButton).append("\n");
@@ -179,6 +186,17 @@ final class Settings {
         s.append("# Tilt-shift: the picture goes soft towards the top and the bottom of the screen, as a photograph of a small model does (the tilt-shift key switches it in the game)\n");
         s.append("tiltShift = ").append(tiltShift).append("\n");
         file.writeString(s.toString(), false, "UTF-8");
+    }
+
+    /** A key by its name, as it is written in the file; no key at all (0) is "None". */
+    static String name(int key) {
+        String known = key <= 0 ? null : Input.Keys.toString(key);
+        return known == null ? "None" : known;
+    }
+
+    /** A key that may be left without one. */
+    private static int keyOrNone(String name, int fallback) {
+        return name != null && name.equalsIgnoreCase("none") ? 0 : key(name, fallback);
     }
 
     private static int key(String name, int fallback) {

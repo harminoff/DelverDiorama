@@ -70,14 +70,20 @@ final class Pad extends ControllerAdapter {
 
     /** Once a frame in a game, whichever view is on, before anything else reads a stick or a button. */
     void frame(Game game, float dt) {
-        if (failed) return;
+        if (failed) {
+            keyPrompt();
+            return;
+        }
         try {
             boolean playing = Controls.playing(game);
             find(game);
             // After the game's own, so that what it has made of a button is known here.
             if (Game.gamepadManager != null && !Controllers.getListeners().contains(this, true)) Controllers.addListener(this);
             ControllerState state = state();
-            if (state == null) return;
+            if (state == null) {
+                keyPrompt();
+                return;
+            }
             stick(state.rawMove.x, state.rawMove.y, move);
             stick(-state.rawLook.x, -state.rawLook.y, look);
             if (!playing || pointing(game)) {
@@ -94,6 +100,15 @@ final class Pad extends ControllerAdapter {
             move.set(0f, 0f);
             look.set(0f, 0f);
             System.out.println("[Delver Diorama] no controller from now on: " + problem);
+        }
+    }
+
+    /** With no controller to name a button of, the line still names the key that using has moved to. */
+    private void keyPrompt() {
+        try {
+            prompt(false);
+        } catch (Throwable unable) {
+            // The game's line names its own key, then.
         }
     }
 
@@ -139,6 +154,15 @@ final class Pad extends ControllerAdapter {
         tiltPressed = false;
         return was;
     }
+
+    /** The quarters the view is to turn, asked for with the cross since this was last called: more than 0 to the left. */
+    int turnTaken() {
+        int asked = turnAsked;
+        turnAsked = 0;
+        return asked;
+    }
+
+    private int turnAsked;
 
     /** The keyboard or the mouse was used. A stick held over says otherwise. */
     void other() {
@@ -196,7 +220,10 @@ final class Pad extends ControllerAdapter {
         PovDirection was = cross;
         cross = to;
         Game game = Game.instance;
-        if (to == PovDirection.west && was != to && Doom.here() && inGame(game) && Controls.playing(game) && !pointing(game)) Doom.ask("save");
+        boolean free = was != to && inGame(game) && Controls.playing(game) && !pointing(game);
+        if (to == PovDirection.west && free && Doom.here()) Doom.ask("save");
+        // Left and right on the cross turn the view, where Doom Delver has not got them for saving and loading.
+        if (free && !Doom.here() && !Doom.mapOpen()) turnAsked += to == PovDirection.west ? 1 : to == PovDirection.east ? -1 : 0;
         return false;
     }
 
@@ -354,21 +381,25 @@ final class Pad extends ControllerAdapter {
         return settings.padTiltShiftButton == 9 && sony() ? 11 : settings.padTiltShiftButton;
     }
 
-    /** The game's lines, "E: OPEN" and such, name the key to press: while a controller is used, its button. */
+    /**
+     * The game's lines, "E: OPEN" and such, name the key to press: while a controller is used, its button; and
+     * from above, where the game's key for it turns the view, the key that using has moved to.
+     */
     private void prompt(boolean want) {
         Integer key = Actions.keyBindings.get(Actions.Action.USE);
         GamepadBinding use = Actions.gamepadBindings.get(Actions.Action.USE);
         want &= key != null && use != null && use.type == GamepadBinding.GamepadInputType.BUTTON;
-        if (promptKey != null && (!want || !promptKey.equals(key))) {
+        String name = want ? name(use.number) : key == null ? null : controls.movedName(Actions.Action.USE);
+        if (promptKey != null && (name == null || !promptKey.equals(key))) {
             if (promptName == null) ReadableKeys.keyNames.remove(promptKey);
             else ReadableKeys.keyNames.put(promptKey, promptName);
             promptKey = null;
         }
-        if (!want) return;
+        if (name == null) return;
         if (promptKey == null) {
             promptKey = key;
             promptName = ReadableKeys.keyNames.get(key);
         }
-        ReadableKeys.keyNames.put(key, name(use.number));
+        ReadableKeys.keyNames.put(key, name);
     }
 }
