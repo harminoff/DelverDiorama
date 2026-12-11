@@ -41,11 +41,11 @@ import java.util.HashMap;
  * The game draws the faces of walls and nothing behind them: seen from above, rock is a hole. So every tile
  * that is not open floor the player knows is drawn here as a block: rock the player has seen gets a top in
  * its wall's own look, and everything not yet seen (rock or rooms) is a black block that hides what is in it.
- * A wall with known floor right behind it is cut down to a low stub, so it hides next to none of the floor it
- * bounds and is still seen to be a wall (and over its stub it is drawn standing, last, with a window in it
- * round the player: see {@link #standing}). One with known floor before it as well, a pillar or a wall
- * between two rooms, whose faces the game has drawn, is cut down and drawn standing in the same way, its top
- * where those faces end; with the standing walls off it stands, a block.
+ * A wall with known floor right behind it is laid flat on that floor, so it hides none of the floor it
+ * bounds, and over that it is drawn standing as high as it is, last, see-through in a window round the
+ * player: see {@link #standing}. One with known floor before it as well, a pillar or a wall between two
+ * rooms, whose faces the game has drawn, is laid flat and drawn standing in the same way, its top where
+ * those faces end; with the standing walls off it stands, a block.
  *
  * Over that, the things that make the picture readable from above: a rim along every edge too high to walk
  * up (amber where a jump will do), a shadow on the ground under the player and under monsters, the player
@@ -87,20 +87,20 @@ final class World {
     private final boolean[] blind = new boolean[SPAN * SPAN];
     /** A roof laid flat on its own place's floor: no top is drawn for it. */
     private final boolean[] bare = new boolean[SPAN * SPAN];
-    /** Rock cut down to a stub over the floor behind it, so that it does not hide that floor (or laid flat, if the stub is nothing). */
+    /** Rock laid flat on the floor behind it, so that it does not hide that floor. */
     private final boolean[] laid = new boolean[SPAN * SPAN];
-    /** For a wall cut down to a stub, how high it stands as a block: see {@link #standing}. Not a number, for any other. */
+    /** For a wall laid flat, how high it stands as a block: see {@link #standing}. Not a number, for any other. */
     private final float[] stoodTop = new float[SPAN * SPAN];
-    /** Which of the stubs are drawn standing as well this frame; and whether it is their sides that are asked about now. */
+    /** Which of the walls laid flat are drawn standing as well this frame; and whether it is their sides that are asked about now. */
     private final boolean[] stands = new boolean[SPAN * SPAN];
     private boolean stood;
     /** Such a wall that the game has drawn faces of towards the camera, a pillar or a wall between two rooms. */
     private final boolean[] thinWall = new boolean[SPAN * SPAN];
-    /** How far each has risen from its stub, 0 to 1, by level tile: one that has just landed, or just become one, grows. */
+    /** How far each has risen from the floor, 0 to 1, by level tile: one that has just landed, or just become one, grows. */
     private float[] risen = new float[0];
     private static final float RISE_TIME = 0.3f;
     private final long[] farFirst = new long[SPAN * SPAN];
-    /** The player's setting: the walls on the camera's side of a place stand, with a window in them, over their stubs. */
+    /** The player's setting: the walls on the camera's side of a place stand, with a window in them; off, they lie flat. */
     boolean standWalls = true;
     /** For the dev tools: how many stand. */
     int stoodWalls;
@@ -189,8 +189,6 @@ final class World {
     /** The player's settings: tiles drop in and fall away; and within how many tiles none falls away (0: none ever does). */
     boolean animate = true;
     float keep = 6f;
-    /** How high over the floor behind it such a stub stands: enough to be seen to stand, and hide next to nothing. */
-    float stub = 0.3f;
     /** Whether ground is tinted by its height against the player's. */
     boolean tints = true;
     /** Whether the player and the monsters are lit to go with the floor they stand on. */
@@ -1128,7 +1126,7 @@ final class World {
             }
             if (lowest != Float.MAX_VALUE) foot[at] = lowest;
         }
-        // Known floor right behind it, as the camera looks: cut down to a stub over that floor.
+        // Known floor right behind it, as the camera looks: laid flat on that floor.
         float behind = -Float.MAX_VALUE;
         for (int n = 0; n < 4; n++) {
             if (SIDE_X[n] * cam.upX + SIDE_Y[n] * cam.upY < 0.3f) continue;
@@ -1144,15 +1142,15 @@ final class World {
             faced = SIDE_X[n] * cam.upX + SIDE_Y[n] * cam.upY < -0.3f
                     && (room(x + SIDE_X[n], y + SIDE_Y[n]) || (wall && dim(x + SIDE_X[n], y + SIDE_Y[n])));
         }
-        // Where the near walls stand again over their stubs, with a window in them (see standing()), such rock
-        // is cut down like them if it has known floor behind it as well: it is what stands before whoever is
+        // Where the near walls stand again where they lie, with a window in them (see standing()), such rock
+        // is laid flat like them if it has known floor behind it as well: it is what stands before whoever is
         // in a doorway or behind a pillar. The game's own faces of it are left out while a window is on it: faces().
         boolean thin = faced && wall && standWalls && (hide & 33554432) == 0 && behind != -Float.MAX_VALUE;
         laid[at] = behind != -Float.MAX_VALUE && (!faced || thin) && !roofed;
         thinWall[at] = laid[at] && thin;
         if (laid[at] && wall) stoodTop[at] = stand(x, y, at, faced, true, base, deep(x, y, own, false));
         if (behind != -Float.MAX_VALUE && (!faced || thin)) {
-            top[at] = Math.min(cut, roofed ? Math.max(behind + 0.02f, own.floorHeight + 0.03f) : behind + (wall ? Math.max(0.02f, stub) : 0.02f));
+            top[at] = Math.min(cut, roofed ? Math.max(behind + 0.02f, own.floorHeight + 0.03f) : behind + 0.02f);
             // The roof of a known place, laid flat under that place's own ceiling: the floor behind is the same
             // low ground the place is on (a pit, and this a hollow in its near side or an arch of rock across
             // it). The roof is then no rock at all but a lid on the place's floor, a grey tile in the pit for
@@ -1161,16 +1159,16 @@ final class World {
             return;
         }
         boolean deep = deep(x, y, own, roofed);
-        // The corner where two such stubs meet has known floor behind it only corner to corner, and the game has
-        // drawn no face of it: it is cut down with them, or it would stand before whoever is in that corner.
-        if (stub > 0.05f && !deep && !faced) {
+        // The corner where two such walls meet has known floor behind it only corner to corner, and the game has
+        // drawn no face of it: it is laid flat with them, or it would stand before whoever is in that corner.
+        if (!deep && !faced) {
             boolean alone = true;
             for (int n = 0; n < 4 && alone; n++) alone = !room(x + SIDE_X[n], y + SIDE_Y[n]);
             for (int n = 4; n < 8 && alone; n++) {
                 int nx = x + NEAR_X[n], ny = y + NEAR_Y[n];
                 if (NEAR_X[n] * cam.upX + NEAR_Y[n] * cam.upY < 1f || !room(nx, ny)) continue;
                 laid[at] = true;
-                top[at] = Math.min(cut, sight.tile(nx, ny).floorHeight + (wall ? stub : 0.02f));
+                top[at] = Math.min(cut, sight.tile(nx, ny).floorHeight + 0.02f);
                 if (wall) stoodTop[at] = stand(x, y, at, false, true, base, false);
                 return;
             }
@@ -1183,7 +1181,7 @@ final class World {
     private final byte[] laidDeep = new byte[SPAN * SPAN];
 
     /**
-     * The rock before a wall that is cut down, as the camera looks. Such a wall stands again over its stub and is
+     * The rock before a wall that is laid flat, as the camera looks. Such a wall stands again where it lies and is
      * clear in the window (see standing()); the rock behind it, a tile further towards the camera, stood as
      * high, hid as much of whoever is by the wall, and had no window in it. So it is cut down and stood again
      * with the wall it is behind, a few tiles deep: rock further off than that is under the picture of anyone it
@@ -1224,7 +1222,7 @@ final class World {
         return deep;
     }
 
-    /** How high the rock at x, y stands as a block: also what a wall cut down to a stub stands at where it is not cut down. */
+    /** How high the rock at x, y stands as a block: also what a wall laid flat stands at where it is drawn standing. */
     private float stand(int x, int y, int at, boolean faced, boolean wall, float base, boolean deep) {
         float h = -Float.MAX_VALUE;
         boolean beside = false;
@@ -1463,14 +1461,14 @@ final class World {
                 } else {
                     dark++;
                 }
-                boolean low = laid[at] && k == WALL && region != white && stub > 0.05f;
-                // A stub that is not on its way in or out stands in full as well: drawn last, see standing().
+                boolean low = laid[at] && k == WALL && region != white;
+                // A wall laid flat that is not on its way in or out stands in full as well: drawn last, see standing().
                 stands[at] = standWalls && (hide & 33554432) == 0 && laid[at] && k == WALL && region != white && !bare[at]
                         && stoodTop[at] > h + 0.15f && !(cutOuts > 0 && cutOut[at]);
                 if (sight.inside(x, y)) {
                     int id = x + y * lightsOf.width;
                     risen[id] = stands[at] ? Math.min(1f, risen[id] + Math.min(0.1f, Gdx.graphics.getDeltaTime()) / RISE_TIME) : 0f;
-                    // Eased at both ends: it leaves its stub slowly and comes to rest slowly.
+                    // Eased at both ends: it leaves the floor slowly and comes to rest slowly.
                     float part = risen[id] * risen[id] * (3f - 2f * risen[id]);
                     if (stands[at]) stoodTop[at] = h + (stoodTop[at] - h) * part;
                 }
@@ -1541,10 +1539,10 @@ final class World {
     private final float[] holeX = new float[Quads.WINDOWS], holeY = new float[Quads.WINDOWS];
 
     /**
-     * The walls on the camera's side of a place, standing. They are stubs in the picture so far, so that they
+     * The walls on the camera's side of a place, standing. They lie flat in the picture so far, so that they
      * hide none of the floor they bound; here they are drawn over that as high as they are, last of all but
-     * a bridge overhead, and clearer in a round window about the player and about each monster the player can
-     * see: there the picture is the one with the stubs. Far first, as what is not solid has to be.
+     * a bridge overhead, and see-through in a round window about the player and about each monster the player
+     * can see: there the floor behind them shows through them. Far first, as what is not solid has to be.
      */
     private void standing(GL20 gl, Level level, Player p) {
         stoodWalls = 0;
@@ -1562,7 +1560,7 @@ final class World {
         }
         java.util.Arrays.sort(farFirst, 0, count);
         quads.begin(cam.world);
-        // With no windows the walls would stand before the player: then the stubs are all there is.
+        // With no windows the walls would stand before the player: then they are left lying flat.
         boolean pierced = holes(level, p);
         faces(level, pierced);
         if (!pierced) count = 0;
@@ -1606,7 +1604,7 @@ final class World {
                 int x = winX + at % SPAN, y = winY + at / SPAN;
                 if (!sight.inside(x, y)) continue;
                 boolean is = shape.wants(x, y);
-                float past = (is ? FACES_LEFT : FACES_NEAR) * tile, low = top[at] - stub, high = Math.max(low, stoodTop[at]);
+                float past = (is ? FACES_LEFT : FACES_NEAR) * tile, low = top[at], high = Math.max(low, stoodTop[at]);
                 // For the dev tools: all of them, to set this's sides against the game's faces.
                 boolean in = (hide & 67108864) != 0;
                 for (int z = 0; z < 3 && !in; z++) {
@@ -1735,7 +1733,7 @@ final class World {
         crowns.end();
     }
 
-    /** One of them: its top, and the sides it turns to the camera, from its top down to its stub or to the wall beside it. */
+    /** One of them: its top, and the sides it turns to the camera, from its top down to the floor or to the wall beside it. */
     private boolean stoodBlock(Level level, int i, int j) {
         int at = i + j * SPAN, x = winX + i, y = winY + j;
         float h = stoodTop[at], c = here[at];
@@ -1884,7 +1882,7 @@ final class World {
                 if (t != null && shape != null && shape.bare(winX + i - SIDE_X[n], winY + j - SIDE_Y[n])) return Math.min(h, t.floorHeight);
                 return t == null ? h : Math.min(h, faceFoot(winX + i, winY + j, n ^ 1, t, true));
             }
-            // Asked for a wall that stands: the stubs beside it stand too.
+            // Asked for a wall that stands: the walls laid flat beside it stand too.
             float its = stood && stands[at] ? stoodTop[at] : top[at];
             if (its >= h - 0.01f) return h;
             // Beside a roof that lies lower: under that roof's own rock is a place the game has drawn this
@@ -2949,10 +2947,6 @@ final class World {
                         if ((small == 1f || (hide & 65536) == 0) && ledgeShadows && toward > 0.3f && other.floorHeight <= cut) {
                             cast(t, x, y, n, fall, wet, (k == SEEN ? 1f : 0.57f) * (small < 1f ? 0.55f + 0.45f * small : 1f));
                         }
-                    } else if (kind[o] == WALL && laid[o] && stub > 0.05f) {
-                        // A stub on the camera's side: its foot is out of sight behind it, so its shadow comes out from there.
-                        if (ledgeShadows && top[o] > here + 0.05f) cast(t, x, y, n, top[o] - here, wet, k == SEEN ? STUB_SHADOW : STUB_SHADOW * 0.57f);
-                        continue;
                     } else if (kind[o] != WALL || top[o] < here + 0.3f) {
                         continue;
                     } else {
@@ -2979,12 +2973,12 @@ final class World {
         }
     }
 
-    /** How much of the shadow of higher ground a stub throws, and how dark its top is away from the place it bounds. */
-    private static final float STUB_SHADOW = 1f, STUB_DARK = 0.7f;
+    /** How dark the top of a wall laid flat is away from the place it bounds. */
+    private static final float LAID_DARK = 0.7f;
 
     /**
-     * The top of a stub, darker the further from the place it bounds: light along the edge over the floor, and
-     * going into the black of the rock behind. In quarters, so that it goes round corners evenly.
+     * The top of a wall laid flat, darker the further from the place it bounds: light along the edge over the
+     * floor, and going into the black of the rock behind, so that it is not taken for more floor. In quarters, so that it goes round corners evenly.
      */
     private void fadeOut(TextureRegion look, int i, int j, float h, float tint) {
         int x = winX + i, y = winY + j;
@@ -2998,15 +2992,15 @@ final class World {
 
     private void quarter(TextureRegion look, int x, int y, float dx, float dy, float h, float tint, float nw, float ne, float se, float sw) {
         quads.part(look, x, y, x + dx, y + dy, x + dx + 0.5f, y + dy + 0.5f, h, tint);
-        quads.tints(darker(tint, 1f - STUB_DARK * nw), darker(tint, 1f - STUB_DARK * ne), darker(tint, 1f - STUB_DARK * se), darker(tint, 1f - STUB_DARK * sw));
+        quads.tints(darker(tint, 1f - LAID_DARK * nw), darker(tint, 1f - LAID_DARK * ne), darker(tint, 1f - LAID_DARK * se), darker(tint, 1f - LAID_DARK * sw));
     }
 
-    /** The side of a stub put last: as dark along its upper edge as the top is there, and black at its foot where it is all in rock. */
+    /** The side of a wall laid flat, put last: as dark along its upper edge as the top is there, and black at its foot where it is all in rock. */
     private void fadeDown(int i, int j, int n, float tint) {
         // The two ends of its upper edge, in the order side() takes them.
         float a = away(n == 1 || n == 2 ? i + 1 : i, n == 0 || n == 2 ? j + 1 : j);
         float b = away(n == 0 || n == 2 ? i + 1 : i, n == 0 || n == 3 ? j + 1 : j);
-        quads.tints(darker(tint, 1f - STUB_DARK * a), darker(tint, 1f - STUB_DARK * b), darker(tint, 1f - b), darker(tint, 1f - a));
+        quads.tints(darker(tint, 1f - LAID_DARK * a), darker(tint, 1f - LAID_DARK * b), darker(tint, 1f - b), darker(tint, 1f - a));
     }
 
     private static float darker(float color, float part) {
@@ -3076,7 +3070,7 @@ final class World {
      *  laid flat and its face into that place blacked out, 4194304 a jumpable ledge as an amber line and decks
      *  above the cut as amber panes with planks drawn on them, 8388608 no sides to a corner-cut tile's wall
      *  half where the rock beside it is drawn lower, 16777216 trees left cut off at the cut, as the game has them,
-     *  33554432 the near walls only as their stubs. */
+     *  33554432 the near walls only lying flat. */
     static int hide;
 
     /** Whether higher ground throws its shadow on lower ground behind it: off only to compare, while testing. */
@@ -3970,18 +3964,11 @@ final class World {
         }
         if (body != null) {
             float s = heroTurned ? -0.5f : 0.5f;
-            // First them through whatever stands in front, all but solid, then them. Not through a stub: it hides
-            // no more than their legs, and shown over it they would stand on the wall and not behind it.
-            boolean behind = markStubs(gl, p);
+            // First them through whatever stands in front, all but solid, then them.
             gl.glDisable(GL20.GL_DEPTH_TEST);
             board(body, p.x, cz, p.y, -s, 0.5f, s, 0.5f, s, -0.5f, -s, -0.5f, fainter(upper));
             quads.lower(fainter(lower));
             quads.flush();
-            if (behind) {
-                gl.glStencilMask(0xFF);
-                gl.glStencilFunc(GL20.GL_ALWAYS, 0, 0xFF);
-                gl.glDisable(GL20.GL_STENCIL_TEST);
-            }
             gl.glEnable(GL20.GL_DEPTH_TEST);
             board(body, p.x, cz, p.y, -s, 0.5f, s, 0.5f, s, -0.5f, -s, -0.5f, upper);
             quads.lower(lower);
@@ -4010,52 +3997,6 @@ final class World {
     /** The same tint, not quite solid. */
     private static float fainter(float tint) {
         return NumberUtils.intToFloatColor(NumberUtils.floatToIntColor(tint) & 0xFFFFFF | 0xD8000000);
-    }
-
-    /**
-     * Marks in the stencil where the picture shows a stub near the player, and leaves the stencil set to draw
-     * everywhere else. False, and nothing set, if there is none.
-     */
-    private boolean markStubs(GL20 gl, Player p) {
-        if (stub <= 0.05f || stencilBits < 8) return false;
-        int px = (int) Math.floor(p.x) - winX, py = (int) Math.floor(p.y) - winY;
-        float any = Quads.color(1f, 1f, 1f, 1f), highest = p.z - 0.5f + stubTop();
-        boolean marked = false;
-        quads.flush();
-        for (int j = Math.max(1, py - 2); j <= Math.min(SPAN - 2, py + 2); j++) {
-            for (int i = Math.max(1, px - 2); i <= Math.min(SPAN - 2, px + 2); i++) {
-                int at = i + j * SPAN, x = winX + i, y = winY + j;
-                // One that bounds higher ground than theirs may hide all of them, and they show through it.
-                if (kind[at] != WALL || !laid[at] || top[at] > highest || (cutOuts > 0 && cutOut[at])) continue;
-                if (!marked) {
-                    marked = true;
-                    gl.glEnable(GL20.GL_STENCIL_TEST);
-                    gl.glStencilMask(0x80);
-                    gl.glClearStencil(0);
-                    gl.glClear(GL20.GL_STENCIL_BUFFER_BIT);
-                    gl.glStencilFunc(GL20.GL_ALWAYS, 0x80, 0x80);
-                    gl.glStencilOp(GL20.GL_KEEP, GL20.GL_KEEP, GL20.GL_REPLACE);
-                    gl.glColorMask(false, false, false, false);
-                }
-                quads.tile(white, x, y, x + 1, y + 1, top[at] + 0.004f, any);
-                for (int n = 0; n < 4; n++) {
-                    if (SIDE_X[n] * cam.upX + SIDE_Y[n] * cam.upY > -0.1f) continue;
-                    float low = drop(i + SIDE_X[n], j + SIDE_Y[n], n, WALL, top[at], foot[at], under[at]);
-                    if (low < top[at]) side(white, x, y, n, top[at], low, any, 0.004f);
-                }
-            }
-        }
-        if (!marked) return false;
-        quads.flush();
-        gl.glColorMask(true, true, true, true);
-        gl.glStencilFunc(GL20.GL_NOTEQUAL, 0x80, 0x80);
-        gl.glStencilOp(GL20.GL_KEEP, GL20.GL_KEEP, GL20.GL_KEEP);
-        return true;
-    }
-
-    /** How high over the player's feet a stub may end and leave enough of them to be seen: also one by floor a step higher. */
-    private float stubTop() {
-        return Math.max(0.6f, stub + 0.05f);
     }
 
     /** For trying things: one of the player's pictures, held still; less than nothing, none. */
