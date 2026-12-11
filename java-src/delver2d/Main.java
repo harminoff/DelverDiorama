@@ -243,7 +243,6 @@ public final class Main implements Runnable {
         TopCamera.lightStrength = settings.baseLight;
         world.animate = settings.buildAnimation;
         world.keep = settings.keepBehind;
-        world.stub = settings.nearWalls;
         world.standWalls = settings.standingWalls;
         world.shading = settings.terrainShading;
         world.tints = settings.heightTints;

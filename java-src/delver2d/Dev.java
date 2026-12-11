@@ -432,10 +432,6 @@ final class Dev {
             });
             return "{\"pin\":[" + x + "," + y + "," + z + "]}";
         }
-        if (path.equals("/stub")) {
-            m.settings.nearWalls = number(ask, "h", m.settings.nearWalls);
-            return "{\"stub\":" + m.settings.nearWalls + "}";
-        }
         if (path.equals("/zoom")) {
             m.top.tilesHigh = number(ask, "tiles", 12f);
             return "{\"tilesHigh\":" + m.top.tilesHigh + "}";

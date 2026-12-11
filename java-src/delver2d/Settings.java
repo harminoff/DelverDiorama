@@ -27,8 +27,6 @@ final class Settings {
     float baseLight = 1f;
     /** How near ground the player cannot see any more stays, in tiles; 0 keeps all of it. */
     float keepBehind = 6f;
-    /** How high the walls on the camera's side of a place are left standing over its floor, in tiles; 0 lays them flat. */
-    float nearWalls = 0.3f;
     boolean autoAim = true, hideUnseen = true, buildAnimation = true;
     boolean healthBars = true, alertMarks = true, arrows = true, lightMeter = true, levelMarks = true, playerBar = true;
     boolean clearOverhead = true, terrainShading = true;
@@ -80,7 +78,6 @@ final class Settings {
             buildAnimation = flag(read.get("buildanimation"), buildAnimation);
             keepBehind = number(read.get("keepbehind"), keepBehind, 0f, 40f);
             if (keepBehind > 0f) keepBehind = Math.max(3f, keepBehind);
-            nearWalls = number(read.get("nearwalls"), nearWalls, 0f, 0.8f);
             healthBars = flag(read.get("healthbars"), healthBars);
             playerBar = flag(read.get("playerbar"), playerBar);
             alertMarks = flag(read.get("alertmarks"), alertMarks);
@@ -97,8 +94,9 @@ final class Settings {
             screenShake = number(read.get("screenshake"), screenShake, 0f, 2f);
             hitFlash = flag(read.get("hitflash"), hitFlash);
             // A file from an older version of the mod has not got every line, or has lines for the views and
-            // the lens there were once a choice of: it is written out whole.
-            if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || !read.containsKey("nearwalls") || !read.containsKey("standingwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || !read.containsKey("turnleftkey") || read.containsKey("viewkey") || read.containsKey("view") || read.containsKey("seethroughwalls")) write(file);
+            // the lens there were once a choice of, or for how high the near walls were once cut down to: it is
+            // written out whole.
+            if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || read.containsKey("nearwalls") || !read.containsKey("standingwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || !read.containsKey("turnleftkey") || read.containsKey("viewkey") || read.containsKey("view") || read.containsKey("seethroughwalls")) write(file);
         } catch (Throwable unreadable) {
             System.out.println("[Delver Diorama] settings not read, defaults used: " + unreadable);
         }
@@ -153,10 +151,8 @@ final class Settings {
         s.append("buildAnimation = ").append(buildAnimation).append("\n");
         s.append("# How near you, in tiles, ground you cannot see any more stays and does not fall away: 3 or more, or 0 to keep all of it\n");
         s.append("keepBehind = ").append(keepBehind).append("\n");
-        s.append("# The walls nearest the camera stand as high as they are, with a round window in them about you and about each monster you can see; false: they are only the low walls of nearWalls\n");
+        s.append("# The walls nearest the camera stand as high as they are, with a round window in them about you and about each monster you can see; false: they lie flat, and hide no floor\n");
         s.append("standingWalls = ").append(standingWalls).append("\n");
-        s.append("# How high the walls nearest the camera stand over the floor they bound where they are cut down (everywhere, or in the windows of standingWalls), in tiles: 0.3 usual, 0 flat, up to 0.8\n");
-        s.append("nearWalls = ").append(nearWalls).append("\n");
         s.append("# A health bar over each monster that has been hurt\n");
         s.append("healthBars = ").append(healthBars).append("\n");
         s.append("# Your own health bar over your head; off, it is the game's, in the corner of the screen\n");
