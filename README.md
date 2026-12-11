@@ -219,7 +219,9 @@ game's own drawing for as long and drawn here in the same window, in the light o
   the rock over low ways through (the face the game draws from a low ceiling up to a higher one beside it, which
   from above hangs in the air over the floor). For as long as that building takes, each open tile's ceiling is
   made to meet its neighbours' at the corners, and no ceilings are built; the tiles are put back before it
-  returns, so the game's rules, its collision data and its saves only ever see the level as it is. Lower
+  returns, so the game's rules, its collision data and its saves only ever see the level as it is. Building a
+  piece puts the triangles of the fixed models in it into the game's collision table once more each time; those
+  are taken out again after each building, or the table would grow with every step the player takes. Lower
   storeys keep their rock. Switched off, the game is told to build its pieces again itself.
 - **Feel** watches who has lost health since the last frame, and from that has World fill their outline with white
   for a moment and TopCamera throw the picture a little: a short push the way the player strikes, a shake when
