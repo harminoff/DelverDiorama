@@ -1,0 +1,227 @@
+# Delver 2D
+
+A code mod for [Delver](https://store.steampowered.com/app/249630/Delver/) (v1.08) that turns it into a top-down
+roguelike in 2.5D: the same game, seen from above and from one corner, as in an isometric game, with the roof cut
+away, walked with the keys along the screen and aimed with a cursor.
+
+It changes none of the game's files or saves and writes one small settings file of its own. It needs a code mod loader in `delver.jar` (the Delver HD app and the Doom Delver
+importer each install one); without one the game ignores the mod's code and plays in first person as always.
+
+## Playing
+
+| | |
+|---|---|
+| Walking keys | move up, down, left, right on the screen |
+| Mouse | moves the cursor; you attack and shoot towards it, and are drawn facing it, except while walking without fighting: then you are drawn facing the way you walk |
+| Use | works on what the cursor is on, else on what you stand next to |
+| Ladders | walk into a ladder to climb it, away from it to go down; a line under you says so when you stand by one. A ladder is drawn whole, on up past where the walls are cut off |
+| F6 (F7 beside Doom Delver) | top-down / first person |
+| F9 (F11 beside Doom Delver) | tilt-shift: soften the top and bottom of the picture, as in a photograph of a small model |
+| - and = | zoom out / in |
+
+Everything else (attack, inventory, hotbar, map, menus) is the game's own.
+
+### With a controller
+
+Pick it up and play; touch the mouse or a key to go back. The buttons are the game's own, as set in its options
+(those below are its usual ones for an Xbox controller), and the ones it leaves without a use do the rest:
+
+| | |
+|---|---|
+| Left stick | walk along the screen, slower when pushed less |
+| Right stick | aim; let go, you face the way you walk |
+| Right trigger | attack the monster marked: the one nearest the way you aim or face, or, standing still, one close by on any side |
+| Left trigger | drop what you hold |
+| A | use what you stand next to |
+| X, Y, LB and RB, Start | inventory, map, hotbar, pause. In the inventory the left stick moves the pointer and A takes hold |
+| B | back, in menus |
+| Back | top-down / first person |
+| D-pad up and down | zoom in / out |
+| Right stick pressed | tilt-shift |
+| Beside Doom Delver | B its menu, D-pad left saves, D-pad right held loads, D-pad up and down zoom its map while that is open |
+
+A controller switched on after the game was started is found when you next pause; it can take some ten seconds.
+
+On screen: four corners round the monster that will be hit (red under the cursor, amber when the mod picked it
+for you), your own health bar over your head, in a pale frame (green while you are poisoned; with the inventory or
+a menu open the game's own is in its corner, with the numbers), a health bar over a monster that has been hurt, a `!` over one at the moment it notices you, an arrow at
+the screen's edge towards a monster in sight but off the screen, a square round the cursor on a thing to pick up
+and a diamond on a thing to use, a small arrowhead beside a monster that stands higher (pale blue, pointing up) or
+lower (orange, pointing down) than you, and a gem by your health bar that grows and turns gold the better lit (and
+so the easier to notice) you are.
+
+Whatever is in the air has a shadow on the ground straight under it, smaller and fainter the higher it is: you in
+a jump, monsters that fly, arrows, spells and things thrown.
+
+What would be between the camera and you is taken out of the way: vines and the like that hang from ceilings are
+not shown (those on walls at the back of the picture stay), a wall or column in front of you shows the floor
+behind it and whoever stands there, and under a bridge the world is cut off below the bridge, which is left as
+panes of glass with the level above.
+
+## Settings
+
+The first time it runs the mod writes `save/delver2d.txt` in the game's folder, with everything at its default.
+It is the only file the mod writes. Edit it with the game closed; delete it to get the defaults back.
+
+| | |
+|---|---|
+| `toggleKey`, `tiltShiftKey`, `zoomOutKey`, `zoomInKey` | the four keys, by name (`F6`, `Tab`, `-`, ...) |
+| `padViewButton`, `padTiltShiftButton`, `padMenuButton` | the controller's buttons for the view, the tilt-shift and going back, by the numbers the game's options show; -1 for none. One you give to something in the game's options keeps to that |
+| `tiltShift`, `zoom` | the tilt-shift and zoom you last used (kept for you) |
+| `baseLight` | light on unlit places: 0 as dark as the game, 1 usual, up to 2 |
+| `autoAim` | with nothing under the cursor, aim at the nearest monster ahead |
+| `hideUnseen` | do not show monsters you could not see from where you stand |
+| `buildAnimation` | tiles drop into place as you first see them, and fall away once you have left them behind; off, everything you have seen is simply there |
+| `keepBehind` | how near you, in tiles, ground you cannot see any more stays (high ground drawn as rock too, such as the land round a sunken room): 6 usual, 3 or more, or 0 so that none ever falls away |
+| `nearWalls` | how high, in tiles, the walls on your side of a room stand: 0.3 usual, up to 0.8, or 0 to lay them flat; the higher, the more floor they hide |
+| `playerBar` | your health bar over your head; off, it is the game's, in the corner of the screen |
+| `healthBars`, `alertMarks`, `arrows`, `lightMeter`, `levelMarks` | the on-screen aids, each on its own switch |
+| `clearOverhead` | do not show what hangs overhead (vines, pipes), nor pictures on walls that are cut down, nor the rock over low doorways and galleries, and cut the world off under a bridge you are under |
+| `seeThroughWalls` | show the floor, and who stands on it, through a wall between the camera and you |
+| `terrainShading` | shade walls by the way they face and darker towards their foot, lift the floor you can walk to from where you stand a little, dim ground below your level (and the walls of a pit with it), light the brink of a drop that faces away from the camera, and tell the steps of a flight of stairs apart: each a shade of its own, the higher the lighter, with a shadow at its foot, and a ramp shaded as steps |
+| `heightTints` | tint ground by its height against yours, in plain steps: cooler and darker below you (three steps), warmer and lighter above (two); off, lower ground only goes darker by degrees. Needs `terrainShading` |
+| `figureLight` | light you and the monsters to go with the floor you stand on, lighter at the head and darker at the feet, with soft shadows in place of the game's purple ones; off, as the game lights them |
+| `lookAhead` | how far the picture moves towards the cursor: 0 not at all, 1 usual, up to 2 |
+| `screenShake` | how much the picture shakes when you hit, are hit, or something blows up: 0 not at all, 1 usual, up to 2 |
+| `hitFlash` | whoever is hit flashes white for a moment |
+
+## How it works
+
+Once a frame, before the game's own turn (`java-src/delver2d/Main.java`):
+
+- **TopCamera** sits where the renderer keeps its camera and looks down on the player at a slant from the
+  south-east, through a wide lens from near by (the one view there is: what stands higher is a little larger and
+  the levels slide over one another as it moves), so the game draws its own world, lights, sprites and particles
+  in 2.5D. Ceilings and walls facing away disappear
+  by back-face culling, everything a little over the player's head is cut off (an oblique near plane), and the
+  first-person weapon pass is clipped away.
+- **LogicCamera** is given to the game's rules (`Game.camera`), still looking out of the player's eyes at whatever
+  the cursor is on, so melee, bows, wands, use and pick-up work unchanged.
+- **Controls** keeps the walking keys from the game and pushes the player along the screen with the game's own
+  sums; it owns the cursor and turns the player to face it.
+- **Pad** reads a controller's sticks through the game and keeps them from its first-person walking and turning;
+  **Controls** walks and aims by them. It gives the buttons the game has no use for theirs, and looks, on a thread
+  of its own, for a controller switched on late. **Doom** is all this mod knows of Doom Delver.
+- **Sight** works out what the player can see (walls and shut doors block) and remembers it in the game's own
+  `seen` marks, so the game's map fills in to match and memory survives saving.
+- **World** draws, after the game's world: rock as blocks with tops (the game only draws wall faces; a top wears
+  the stone of the walls round it, at half its light: of the looks of the walls within two tiles, the one most of
+  them have, the plainer counting for more, and none that is a picture and not a stone, a furnace, a niche, a
+  door, shelves, which is told by drawing each look very small, reading it back and comparing its middle with
+  its rim and its parts with one another, so it holds for texture packs and other mods' walls too, a look that is
+  see-through or as good as black counting for nothing; land over the cut drawn as rock (high ground out of
+  doors) wears its own ground, and so does the rock beside it with no stone of its own round about (the edge of
+  a level out of doors, whose walls show the sky, wears the floor beside it), and all of
+  that land the player knows has its light, not only its rim; high ground they can walk to, drawn as glass, has
+  that same ground under the glass; sloping floor that rises through the cut has its ground laid where the cut
+  took it away, not a hole; where there are only pictures the top is plain, in its wall's (or its
+  ground's) colour; a place whose ceiling lies far under the cut is
+  roofed in one flat dark colour, since the game draws no ceilings from above and its walls would stand loose;
+  rock beside floor the player can see now is shown in full, a wall one tile thick round the place they are in,
+  the walls of places they have left at half that, dim as those places are, and rock with no known floor beside
+  it is black; rock with known floor behind it is cut down to a low stub over that floor, so that it is seen to
+  stand and yet hides next to nothing: it throws a shadow on the floor, and its top and outer side go darker away
+  from the room, into the black of the rock (the block at the corner where two such walls meet is cut down with
+  them, and the player is not shown through them as through a high wall, but stands behind them); unless it has
+  open floor before it too, known or not yet seen, a pillar or a wall between two rooms, which stands as a
+  block as high as the game has drawn its faces, and those faces show, also the ones into a place not yet
+  seen; where a block's side goes on above the game's own face it wears that face's stone laid by height in
+  the world, as the game lays it, so the courses run on), flat black
+  over the floor of every place not yet seen, land and bridges
+  above the cut as glass (a bridge or a deck as dim boards, with no bright outline), trees whole (the cut would
+  leave a hollow cross of boards: what it took off is drawn over the picture from the cut up, farthest first, and
+  a tree within a few steps of the player lets them be seen through it), the brink of a ledge that
+  can be jumped up warmer and lighter (laid on as light, no line), shadows at the foot of walls and their rims a shade darker, the shadow of higher ground
+  on lower ground or water behind it (a drop turned away from the camera shows no cliff, and without the shadow
+  the two floors look like one; on water it is laid just over the waves the game draws), monsters whose heads are above
+  the cut (as flat pictures, whatever the game or another mod draws them with), and the player with what they
+  hold. Two things are done in the stencil: whatever the game drew inside a place not yet seen (its walls,
+  pillars and furniture are built into the level's mesh and cannot be switched off) is painted black, and the
+  walls between the camera and the player are given a window onto the floor behind them.
+- **Ground** times how the world comes and goes: floor drops into place and rock comes up in a wave out from the
+  player as they first see it, and ground they have left behind and cannot see shakes loose and falls, the
+  farthest first. Come back while it falls and it comes back up from where it has got to. Only the picture
+  changes: the level, the player's memory of it and the map stay as they were. World draws every tile in its
+  place as ever, takes a copy of the finished picture, cuts out the tiles that do not stand (counted in the
+  stencil, like the places not yet seen) and puts those on their way back in as pieces of that copy, moved. So a
+  falling tile has its own light, grass and shade on it, and nothing changes as it lands.
+- **Props** keeps things whole through that. The game's pillars stand on the corners where tiles meet, and its
+  flat pictures lean over the tile behind: each goes or stays with the ground, or the wall, it stands on.
+- **Backs** makes the pictures of the player from behind, which the game has none of: it paints over the head,
+  waistcoat and belt of the front pictures in their own colours when first needed, so no pictures ship with the
+  mod and a pack that recolours the game's people gets backs to match. If a mod puts somebody else in the
+  player's place on the sheet, they are drawn from the front only.
+- **The light on you and the monsters** is worked out in World, by one rule for all of them: the light of the
+  level at their feet, the moving lights, the lift of the floor you can walk to and the tint of its height, never
+  all dark and never so bright that a pale monster by a torch is a white patch. The monsters are still drawn by the game: it remembers
+  the light each was last drawn in, and that is what is set. The game's own shadows under them and under you are
+  kept back while it draws, since they stain the pictures purple as well and run down the wall of a drop.
+- **TrueDepth** is for other mods that work on the finished picture, as Delver HD's filter does: they find
+  where in the world each pixel is from the camera's place, direction and lens and from the picture's depth,
+  and this view leaves none of those as they expect (the camera's fields say what the game needs for sprites
+  and sounds, and the cut leaves depths that count from the cut, not from the eye). So once the world is
+  drawn, and only where the picture's depth is kept where a mod can read it (the game's own is not), every
+  pixel's depth is written again as a camera with a plain near and far side would have left it, and the
+  camera's fields are set to the real eye, far overhead, with its real lens, until the next frame's own work
+  is done; the game's eyes go on getting used to the light where the player stands. The game's sounds and
+  rules run with the fields as they were.
+- **Veil** marks monsters out of the player's sight, decoration hanging overhead, and pictures on walls that
+  are drawn cut down, as hidden for the stretch of the frame in which the game decides what to draw, and unmarks
+  them before the frame is over; the game's rules and saves never see it. Pipes and the like fixed high on walls
+  are built into the level's mesh: for that same stretch they bear the game's mark for a thing drawn one by one,
+  and the pieces of the level are built again in it, so the mesh is built without them (and with them again
+  when the mod is switched off). It also tells the camera when the player is under a bridge, and the camera
+  cuts the world off lower.
+- **Lintels** has the game build the pieces of the level's mesh again, just before it draws the world, without
+  the rock over low ways through (the face the game draws from a low ceiling up to a higher one beside it, which
+  from above hangs in the air over the floor). For as long as that building takes, each open tile's ceiling is
+  made to meet its neighbours' at the corners, and no ceilings are built; the tiles are put back before it
+  returns, so the game's rules, its collision data and its saves only ever see the level as it is. Lower
+  storeys keep their rock. Switched off, the game is told to build its pieces again itself.
+- **Feel** watches who has lost health since the last frame, and from that has World fill their outline with white
+  for a moment and TopCamera throw the picture a little: a short push the way the player strikes, a shake when
+  they are hurt, and the game's own shake, which turns only the eyes of the first person. Neither that nor the way
+  the picture goes towards the cursor moves the camera's place as the game knows it, and a shake does not move
+  the player's aim.
+- **Hud** draws the cursor and the on-screen aids over the game's own interface. Where it draws the player's health
+  bar, the pictures of the game's own are swapped for empty ones while the game draws its interface. **Settings** reads and writes
+  the settings file.
+
+`Dev.java` is a small local test server (127.0.0.1 only). It starts only when the environment variable
+`DELVER2D_DEV=1` is set, which `tools/devgame.ps1` does, and `tools/package-workshop.ps1` leaves it out of the
+Workshop package altogether.
+
+## Building
+
+Needs a JDK (9 or newer) on the path and Delver installed.
+
+```powershell
+.\tools\build-java.ps1
+```
+
+compiles `java-src\` to Java 8 classes in `mod\Delver2D\java\`. To play it, link or copy `mod\Delver2D` into
+`<Delver>\mods\` and switch it on in Manage Mods.
+
+`tools\devgame.ps1 -Dir <folder> -Setup` makes a private copy of the game for testing without touching the
+installed game or its saves. `tools\package-workshop.ps1` and `workshop\UPLOAD.md` are for the Steam Workshop.
+
+## Known limits
+
+- The game tells controllers apart by name: one with "Sony" in its name, and all others as an Xbox one. Another
+  kind may have its buttons and sticks mixed up until they are set in the game's options.
+- A sprite that reaches more than a third of a tile into a place not yet seen is painted out there.
+- Tiles at the very edge of the screen do not fall or drop in, they only go or appear: there is no picture of what is off the screen to move.
+- The low walls on the camera's side hide a strip of floor about a fifth of a tile wide at their foot, and the legs of who stands there. `nearWalls = 0` lays them flat.
+- Under a bridge the whole level above turns to glass, not only the bridge.
+- Land above the cut is glass only where the player can walk to it from where they stand, within fourteen tiles, through places they know (down any drop, up a jump, up ladders, over bridges). The rest is drawn as rock and what stands on it is hidden. A lift or a teleporter does not count as a way up.
+- Monsters that never move (traps, slimers) are not auto-aimed at and get no health bar until they notice you.
+- Tested with Delver HD's code mod running alongside (its monsters are models, not sprites): its shade, its
+  light and its finish on the picture work from above. What Delver HD only does within some tiles of the eye
+  (the haze and shadows of torches, its drawn flames and sparks, mist) needs a Delver HD built on or after
+  10 December 2026, which measures from where this mod's camera looks (it reads `TopCamera`'s `active`, `fx`,
+  `fy` and `fh`: keep those names). With an older one they only show close to the middle of the picture. Not
+  yet tried from a real Workshop subscription.
+- Tested with Doom Delver and Delver HD together, with Doom's first maps imported: the gallery, the status bar,
+  the automap, guns, the dagger, saving and loading. Doom Delver saves with F6 and loads with F9, so while its
+  code runs this mod's F6 and F9 are F7 and F11; keys changed in the settings file stay as they were set. While
+  its automap is open this mod draws no marks, and - and = zoom only the map. No map has been played through.

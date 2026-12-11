@@ -1,0 +1,51 @@
+[h1]Delver 2D[/h1]
+
+Delver as a 2.5D top-down roguelike. The same game, the same dungeon, monsters, items and saves, seen from above and from one corner, as in an isometric game, with the roof cut away.
+
+[b]This is a code mod. It needs a code mod loader in your game, or it does nothing at all.[/b] The Delver HD app and the Doom Delver importer each install one. Without a loader the game plays as it always does, in first person.
+
+[h2]How it plays[/h2]
+[list]
+[*]Your walking keys move you up, down, left and right on the screen.
+[*]The mouse moves a cursor. You face it, attack towards it and shoot at it. It turns red on a monster, and gets a yellow square on a thing to pick up and a green diamond on a thing to use.
+[*]Attack, use, inventory, hotbar, map and everything else are the keys and buttons you already have.
+[*]Use works on what the cursor is on, or on whatever you are standing next to: doors, stairs, levers, things on the floor.
+[*]Ladders: walk into one to climb it, walk away from it to go down. A line under you says so when you stand by one, and a ladder is shown whole, on up past where the walls are cut off, so you see it is a way up.
+[*]You see what your character could see: walls and shut doors block your sight, and places you have been stay on screen, dimmed.
+[*]A ledge whose brink is warmer and lighter, as if worn by feet, is one you can jump up; a ledge with a darkened edge is too high (and so is any bank you cannot wade out onto: there is no jumping out of water); neither means just walk.
+[*]Higher ground in front of lower ground or water throws a soft shadow on it, so a pool or a pit reads as lower even where its drop is turned away from the camera.
+[*]Where the view cuts through the walls of the place you are in, their tops are of the walls' own stone, darkened, so a top belongs to its wall and is never mistaken for floor. A wall that is a picture, a furnace, an arched niche, a door, a bookcase, keeps the picture on its face and gets the plain stone of the walls beside it on top. The walls of the room you are in show on every side, also where they face a place you have not seen yet. The walls of rooms you have left stay, dimmed like the rooms themselves; rock with nothing known beside it is black. A lower storey under rock is roofed over, not left as a hole, until you go down into it.
+[*]Walls are shaded by the way they face, the floor you can walk to from where you stand is a little lighter, ground below your level is dimmed, pit walls and all, and the brink of a drop that faces away catches the light: floor, wall, ledge and pit tell apart at a glance.
+[*]Stairs read as stairs: each step is a shade of its own, the higher the lighter, with a shadow at its foot, and a ramp is shaded as steps.
+[*]Places you have been but cannot see now are shaded; places you have never seen are black.
+[*]The world is built in front of you, block by block, as you first see it.
+[*]Go down into a pit or a cellar and the land above turns to glass, so you never lose sight of yourself. Only the land you can walk up to from there, though: a storey overhead that you cannot reach from where you are is plain dark rock, torches and all, so the picture is of the place you are in. The same under a bridge: the bridge and the level above it turn to glass while you are beneath.
+[*]A wall or column that stands between the camera and you shows the floor behind it, with you and any monster there in full view.
+[*]Vines, pipes and the like that hang overhead are not shown, so they never cover you. Vines on the walls at the back stay. The rock over a low doorway or gallery is left out of the picture, so nothing hangs in the air over the floor you walk on.
+[*][b]F6[/b] switches between this view and first person at any time.
+[*][b]F9[/b] switches tilt-shift: the top and bottom of the picture go soft, as in a photograph of a small model.
+[*][b]-[/b] and [b]=[/b] zoom out and in.
+[/list]
+
+[h2]On screen[/h2]
+[list]
+[*]Four corners mark the monster that will be hit: red when your cursor is on it, amber when the mod picked it for you.
+[*]A health bar over each monster you have hurt, and a [b]![/b] over a monster at the moment it notices you.
+[*]An arrow at the edge of the screen points to a monster you can see that is off the screen.
+[*]A small arrowhead beside a monster tells you it stands higher than you (pale blue, pointing up) or lower (orange, pointing down).
+[*]A gem by your health grows and turns gold the better lit you are. Monsters notice you from further away in the light.
+[/list]
+
+[h2]Settings[/h2]
+The first time it runs, the mod writes one small text file, [b]save/delver2d.txt[/b] in the game's folder. It is the only file the mod writes. Open it in Notepad with the game closed to change the keys and controller buttons, the brightness of unlit places, auto-aim, hiding of unseen monsters, the block-by-block building, the clearing of what hangs overhead, seeing through walls, and each of the on-screen aids. The tilt-shift and zoom you last used are kept there too. Delete the file to get the defaults back.
+
+[h2]Good to know[/h2]
+[list]
+[*]This mod itself changes none of the game's files (the code mod loader it needs does: it adds to delver.jar) and writes only its own settings file. Your saves are ordinary Delver saves. Switch the mod off and you are back in first person.
+[*]What you see from above is marked on the game's own map, so the map can fill in a little more than it would in first person.
+[*]Monsters you cannot see from where you stand are not shown. With nothing under the cursor, you aim at the nearest monster in the way you face, whatever its height; four corners mark what will be hit.
+[*]Works with a controller: left stick walks, right stick aims, right trigger attacks the marked monster, Back switches to first person, up and down on the D-pad zoom. The rest is as set in the game's options. One switched on after the game was started is found when you next pause; give it ten seconds.
+[*]It should work with texture packs and most other mods, since it only changes the view and the controls. Mods that change the camera or the renderer may not get along with it.
+[*]Works with Delver HD: its lighting, shade and picture settings apply to the view from above. Its effects that only reach a short way from the eye (haze and shadows round torches, drawn flames, mist) need an up-to-date Delver HD to show from above.
+[*]If something goes wrong inside the mod it switches itself off and the game carries on in first person.
+[/list]

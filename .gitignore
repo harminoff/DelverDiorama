@@ -1,0 +1,8 @@
+# javac's output (tools/build-java.ps1); the classes the game runs are committed under mod/Delver2D/java/
+/build/
+
+# Rendered trailers (trailer/build_short.py makes them): too big for git
+/trailer/*.mp4
+
+# The Workshop upload folder (tools/package-workshop.ps1)
+/dist/

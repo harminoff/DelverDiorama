@@ -1,0 +1,343 @@
+package delver2d;
+
+import com.badlogic.gdx.utils.Array;
+import com.interrupt.dungeoneer.GameManager;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.game.OverworldLevel;
+import com.interrupt.dungeoneer.gfx.GlRenderer;
+import com.interrupt.dungeoneer.gfx.WorldChunk;
+import com.interrupt.dungeoneer.tiles.Tile;
+
+import java.lang.reflect.Field;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+
+/**
+ * Leaves the rock over low ways through out of the picture.
+ *
+ * Where a low place opens into a higher one, the game draws the rock over the low one as a face that stands on
+ * nothing: from the low ceiling up. In first person that is the wall over a doorway. From above, with the world
+ * cut off over the player's head, it is a board hanging in the air over the floor of the way through, and every
+ * gallery along a hall has one over each of its mouths.
+ *
+ * The game draws that face wherever two open tiles meet whose ceilings are not level with each other, and it
+ * builds the level's shape piece by piece, each piece once. So the pieces are built here a second time, by the
+ * game's own code and just before the game draws the world, with every ceiling made to meet its neighbours: each corner of the grid is given the highest
+ * ceiling of the open tiles round it, and for as long as the building of the pieces takes, each open tile's
+ * ceiling goes through its four corners, and no ceilings are made at all: from above none is ever seen from its
+ * right side. Where two tiles meet they are level, so no face is made over the way through; and a wall still
+ * goes as high as the ceiling it stands under, a tile away from any higher place.
+ *
+ * A place whose ceiling lies well under the level the world is cut off at is not a low way through but a lower
+ * storey, and the rock over it is the ground of the storey the player is on: it is left as it is, and the game
+ * draws that rock's face as it always did. Which places those are changes as the player goes up and down, and
+ * the pieces whose places have changed are built again then, a few times a second at most.
+ *
+ * The tiles are put back as they were before this returns: the game's rules, the things that collide with the
+ * level and the game's saves only ever see the level as it is. The game's own record of the level's shape, for
+ * what is to collide with it, is made from the game's own building and is not touched by this one.
+ *
+ * To have the level as the game builds it again (the mod switched off, or told not to clear what is overhead),
+ * the game is only told that its pieces want building: it builds them itself when it next draws the world.
+ *
+ * Should any of it go wrong, the tiles are put back, the game is told to build its pieces again itself, and this
+ * is not tried again.
+ */
+final class Lintels {
+    /** How high the level's shape goes at each corner of the grid, as built here: NaN where no open tile is. */
+    private float[] corner = new float[0];
+    private int width, height;
+    private Level cornersOf;
+
+    /** The open tiles that are left as they are, as a lower storey, and the cut they were last told by. */
+    private boolean[] low = new boolean[0];
+    private Level lowOf;
+    private float lowCut = Float.NaN;
+    private long lowAt;
+
+    /** The tiles changed for the time of the building, and what they were. */
+    private int[] slot = new int[0];
+    private float[] kept = new float[0];
+    private int changed;
+
+    private Level of;
+    private Array<WorldChunk> pieces;
+    /** The pieces of the level built here: TRUE without the rock over low ways, FALSE as the game builds them. */
+    private final IdentityHashMap<WorldChunk, Boolean> state = new IdentityHashMap<WorldChunk, Boolean>();
+    private final Array<WorldChunk> todo = new Array<WorldChunk>(false, 64);
+    /** The game's own switch on a piece of the level: whether its ceilings are made. */
+    private Field makeCeilings;
+    /** Whether any piece may be other than the game would build it. */
+    private boolean touched;
+
+    /** True while the level's shape, as it stands, is built without the rock over low ways. */
+    boolean active;
+    /** True once it has gone wrong: the game's own building stands from then on. */
+    boolean failed;
+    /** For the dev tools. */
+    int lastBuilt;
+    float lastMillis;
+
+    /**
+     * Sees to it that the pieces of the level are built the way wanted: called before the game draws the world,
+     * and when the mod is switched off.
+     *
+     * @param cut the height the world is cut off at
+     */
+    void tend(Level level, boolean want, float cut) {
+        if (failed) return;
+        try {
+            GlRenderer renderer = GameManager.renderer;
+            Array<WorldChunk> now = renderer == null ? null : renderer.chunks;
+            if (now != pieces || level != of) {
+                // Another level, or the game has thrown its pieces away: whatever was built here went with them.
+                state.clear();
+                pieces = now;
+                of = level;
+                touched = false;
+                active = false;
+            }
+            if (now == null || level == null || level.isDirty || renderer.loadedLevel != level
+                    || level instanceof OverworldLevel || renderer.editorIsRendering || level.tiles == null) {
+                // The game is about to build the whole level itself, or builds it another way: left to it.
+                active = false;
+                if (want) touched = true;
+                return;
+            }
+            if (!want && !touched) return;
+            if (want) storeys(level, renderer, cut);
+            todo.clear();
+            for (int i = 0; i < now.size; i++) {
+                WorldChunk piece = now.get(i);
+                if (piece == null) continue;
+                if (!piece.hasBuilt || piece.needsRetessellation) {
+                    // The game builds this one again in a moment, as the level is: here, then, in the next frame.
+                    if (want) state.remove(piece);
+                    else state.put(piece, Boolean.FALSE);
+                    continue;
+                }
+                Boolean is = state.get(piece);
+                if (is == null || is.booleanValue() != want) todo.add(piece);
+            }
+            if (todo.size > 0 && want) build(level, renderer);
+            if (todo.size > 0 && !want) release();
+            if (failed) return;
+            if (want) touched = true;
+            else touched = false;
+            active = want && cornersOf == level;
+        } catch (Throwable wrong) {
+            fail(wrong);
+        }
+    }
+
+    /**
+     * Tells the lower storeys from the low ways through, and has the pieces built again in which a tile has
+     * gone from the one to the other.
+     */
+    private void storeys(Level level, GlRenderer renderer, float cut) {
+        int w = level.width, h = level.height;
+        Tile[] tiles = level.tiles;
+        boolean fresh = lowOf != level || low.length != w * h;
+        if (fresh) {
+            low = new boolean[w * h];
+            lowOf = level;
+        } else {
+            if (Float.isNaN(cut) || Math.abs(cut - lowCut) < 0.02f) return;
+            long now = System.nanoTime();
+            if (now - lowAt < 250000000L) return;
+            lowAt = now;
+        }
+        if (Float.isNaN(cut)) return;
+        lowCut = cut;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = x + y * w;
+                Tile t = i < tiles.length ? tiles[i] : null;
+                boolean is = open(t) && cut - t.ceilHeight > World.UNDER;
+                if (is == low[i]) continue;
+                low[i] = is;
+                if (fresh) continue;
+                // The corners it shares with the eight tiles round it change with it.
+                for (int b = -1; b <= 1; b++) {
+                    for (int a = -1; a <= 1; a++) {
+                        WorldChunk piece = renderer.GetWorldChunkAt(x + a, y + b);
+                        if (piece != null) state.remove(piece);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Has the game build these pieces again itself, as the level is, when it next draws the world. Nothing is
+     * built here for that: this is also called when the mod is switched off, which may be while the game is
+     * putting a level away, and with it things a piece is built from.
+     */
+    private void release() {
+        for (int i = 0; i < todo.size; i++) {
+            WorldChunk piece = todo.get(i);
+            piece.refresh();
+            state.put(piece, Boolean.FALSE);
+        }
+        lastBuilt = -todo.size;
+        todo.clear();
+    }
+
+    /** Builds these pieces without the rock over low ways. Only ever called as the game is about to draw the world. */
+    private void build(Level level, GlRenderer renderer) {
+        long from = System.nanoTime();
+        Throwable wrong = null;
+        try {
+            if (makeCeilings == null) {
+                // The game keeps this to itself, and has no other way to be asked for a piece without ceilings.
+                makeCeilings = WorldChunk.class.getDeclaredField("makeCeilings");
+                makeCeilings.setAccessible(true);
+            }
+            raise(level);
+            for (int i = 0; i < todo.size; i++) {
+                WorldChunk piece = todo.get(i);
+                // As the game does it: what the piece holds is let go of first, the fixed things built into it
+                // too, or the game takes the piece for built and leaves those as they were.
+                piece.refresh();
+                // A ceiling that goes steeply up to a higher place beside it would stand in the picture like a
+                // wall, and from above no ceiling is ever seen from its right side: none are made.
+                boolean ceilings = makeCeilings.getBoolean(piece);
+                makeCeilings.setBoolean(piece, false);
+                try {
+                    piece.Tesselate(level, renderer);
+                } finally {
+                    makeCeilings.setBoolean(piece, ceilings);
+                }
+                state.put(piece, Boolean.TRUE);
+            }
+        } catch (Throwable thrown) {
+            wrong = thrown;
+        } finally {
+            lower(level);
+        }
+        lastBuilt = todo.size;
+        lastMillis = (System.nanoTime() - from) / 1000000f;
+        todo.clear();
+        if (wrong != null) fail(wrong);
+    }
+
+    private void fail(Throwable wrong) {
+        failed = true;
+        active = false;
+        state.clear();
+        todo.clear();
+        System.out.println("[Delver 2D] the rock over low ways stays in the picture: " + wrong);
+        try {
+            if (of != null) lower(of);
+            GlRenderer renderer = GameManager.renderer;
+            if (renderer == null || renderer.chunks == null) return;
+            for (int i = 0; i < renderer.chunks.size; i++) {
+                WorldChunk piece = renderer.chunks.get(i);
+                if (piece != null && piece.hasBuilt) piece.refresh();
+            }
+        } catch (Throwable worse) {
+            System.out.println("[Delver 2D] the level's shape was not built again: " + worse);
+        }
+    }
+
+    private static boolean open(Tile t) {
+        // A tile whose floor meets its ceiling is a pillar: rock, as far as this goes.
+        return t != null && !t.IsSolid() && !t.floorAndCeilingAreSameHeight();
+    }
+
+    /**
+     * Gives each corner of the grid the highest ceiling of the open tiles round it, and each open tile a ceiling
+     * through its four corners. In a tile the game names the corner at the tile's own x and y its north-east,
+     * the one at x + 1 its north-west, and the two at y + 1 its south-east and south-west.
+     */
+    private void raise(Level level) {
+        int w = level.width, h = level.height, across = w + 1;
+        Tile[] tiles = level.tiles;
+        if (tiles.length < w * h || low.length != w * h) throw new IllegalStateException("a level smaller than it says");
+        if (corner.length != across * (h + 1)) corner = new float[across * (h + 1)];
+        Arrays.fill(corner, Float.NaN);
+        width = w;
+        height = h;
+        cornersOf = level;
+        int count = 0;
+        float most = -Float.MAX_VALUE;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                Tile t = tiles[x + y * w];
+                if (!open(t) || low[x + y * w]) continue;
+                count++;
+                most = Math.max(most, lift(x + y * across, t.getNECeilHeight()));
+                most = Math.max(most, lift(x + 1 + y * across, t.getNWCeilHeight()));
+                most = Math.max(most, lift(x + (y + 1) * across, t.getSECeilHeight()));
+                most = Math.max(most, lift(x + 1 + (y + 1) * across, t.getSWCeilHeight()));
+            }
+        }
+        if (slot.length < count) {
+            slot = new int[count];
+            kept = new float[count * 5];
+        }
+        // Every tile's corners are counted from the same height, so that two tiles work out the height of a
+        // corner they share to the very same number: a hair's difference, and the game draws a face there.
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = x + y * w;
+                Tile t = tiles[i];
+                if (!open(t) || low[i]) continue;
+                int k = changed * 5;
+                slot[changed] = i;
+                kept[k] = t.ceilHeight;
+                kept[k + 1] = t.ceilSlopeNE;
+                kept[k + 2] = t.ceilSlopeNW;
+                kept[k + 3] = t.ceilSlopeSE;
+                kept[k + 4] = t.ceilSlopeSW;
+                changed++;
+                t.ceilHeight = most;
+                t.ceilSlopeNE = corner[x + y * across] - most;
+                t.ceilSlopeNW = corner[x + 1 + y * across] - most;
+                t.ceilSlopeSE = corner[x + (y + 1) * across] - most;
+                t.ceilSlopeSW = corner[x + 1 + (y + 1) * across] - most;
+            }
+        }
+        // What the game will make of them is what counts from here on.
+        for (int n = 0; n < changed; n++) {
+            int i = slot[n], x = i % w, y = i / w;
+            Tile t = tiles[i];
+            corner[x + y * across] = t.getNECeilHeight();
+            corner[x + 1 + y * across] = t.getNWCeilHeight();
+            corner[x + (y + 1) * across] = t.getSECeilHeight();
+            corner[x + 1 + (y + 1) * across] = t.getSWCeilHeight();
+        }
+    }
+
+    private float lift(int at, float to) {
+        if (Float.isNaN(corner[at]) || corner[at] < to) corner[at] = to;
+        return corner[at];
+    }
+
+    /** Puts every tile back as it was: the last one changed first, should one tile ever stand in two places. */
+    private void lower(Level level) {
+        Tile[] tiles = level.tiles;
+        while (changed > 0) {
+            changed--;
+            Tile t = tiles[slot[changed]];
+            int k = changed * 5;
+            t.ceilHeight = kept[k];
+            t.ceilSlopeNE = kept[k + 1];
+            t.ceilSlopeNW = kept[k + 2];
+            t.ceilSlopeSE = kept[k + 3];
+            t.ceilSlopeSW = kept[k + 4];
+        }
+    }
+
+    /** Whether the open tile at x, y is built with its ceiling through its corners: not rock, and not a lower storey. */
+    boolean raised(int x, int y) {
+        if (!active || x < 0 || y < 0 || x >= width || y >= height || low.length != width * height) return false;
+        return !low[x + y * width];
+    }
+
+    /** How high the level's shape goes at the grid's corner x, y, as it is built now: NaN where that is not known. */
+    float at(int x, int y) {
+        if (!active || x < 0 || y < 0 || x > width || y > height) return Float.NaN;
+        return corner[x + y * (width + 1)];
+    }
+}
