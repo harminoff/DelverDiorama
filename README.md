@@ -18,6 +18,13 @@ importer each install one); without one the game ignores the mod's code and play
 | F6 (F7 beside Doom Delver) | top-down / first person |
 | F9 (F11 beside Doom Delver) | tilt-shift: soften the top and bottom of the picture, as in a photograph of a small model |
 | - and = | zoom out / in |
+| Q and E | turn the view a quarter round, to the left and to the right, to see a place from its other sides |
+
+Q and E are the game's own keys to drop and to use. While the view from above is on they turn the view, and the
+game's two actions move to keys nobody has: with the game's usual keys **F is use and G is drop**. The mod says
+which keys as a game starts, and the game's own lines (`F: OPEN`) name the new one. In first person the game's
+keys are as they always were. To keep E and Q for the game, give the turning other keys in the settings file,
+or none.
 
 Everything else (attack, inventory, hotbar, map, menus) is the game's own.
 
@@ -37,6 +44,7 @@ Pick it up and play; touch the mouse or a key to go back. The buttons are the ga
 | B | back, in menus |
 | Back | top-down / first person |
 | D-pad up and down | zoom in / out |
+| D-pad left and right | turn the view a quarter round (not beside Doom Delver, which saves and loads with them) |
 | Right stick pressed | tilt-shift |
 | Beside Doom Delver | B its menu, D-pad left saves, D-pad right held loads, D-pad up and down zoom its map while that is open |
 
@@ -70,6 +78,7 @@ It is the only file the mod writes. Edit it with the game closed; delete it to g
 | | |
 |---|---|
 | `toggleKey`, `tiltShiftKey`, `zoomOutKey`, `zoomInKey` | the four keys, by name (`F6`, `Tab`, `-`, ...) |
+| `turnLeftKey`, `turnRightKey` | the keys that turn the view, by name (`Q`, `E`), or `None`. A key the game has for something else is the mod's while the view from above is on, and that action moves to the first of F, G, R, X, C, V, Z, T that nothing has |
 | `padViewButton`, `padTiltShiftButton`, `padMenuButton` | the controller's buttons for the view, the tilt-shift and going back, by the numbers the game's options show; -1 for none. One you give to something in the game's options keeps to that |
 | `tiltShift`, `zoom` | the tilt-shift and zoom you last used (kept for you) |
 | `baseLight` | light on unlit places: 0 as dark as the game, 1 usual, up to 2 |
@@ -94,7 +103,8 @@ It is the only file the mod writes. Edit it with the game closed; delete it to g
 Once a frame, before the game's own turn (`java-src/delver2d/Main.java`):
 
 - **TopCamera** sits where the renderer keeps its camera and looks down on the player at a slant from the
-  south-east, through a wide lens from near by (the one view there is: what stands higher is a little larger and
+  south-east, or from another corner once the player has turned it (a quarter round at a time, eased over a
+  moment), through a wide lens from near by (what stands higher is a little larger and
   the levels slide over one another as it moves), so the game draws its own world, lights, sprites and particles
   in 2.5D. Ceilings and walls facing away disappear
   by back-face culling, everything a little over the player's head is cut off (an oblique near plane), and the
@@ -102,7 +112,8 @@ Once a frame, before the game's own turn (`java-src/delver2d/Main.java`):
 - **LogicCamera** is given to the game's rules (`Game.camera`), still looking out of the player's eyes at whatever
   the cursor is on, so melee, bows, wands, use and pick-up work unchanged.
 - **Controls** keeps the walking keys from the game and pushes the player along the screen with the game's own
-  sums; it owns the cursor and turns the player to face it.
+  sums; it owns the cursor and turns the player to face it. It keeps the two keys that turn the view from the
+  game as well, and hands the game's own key for an action that had to move when the player presses its new one.
 - **Pad** reads a controller's sticks through the game and keeps them from its first-person walking and turning;
   **Controls** walks and aims by them. It gives the buttons the game has no use for theirs, and looks, on a thread
   of its own, for a controller switched on late. **Doom** is all this mod knows of Doom Delver.

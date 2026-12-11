@@ -8,7 +8,8 @@ Delver as a 2.5D top-down roguelike. The same game, the same dungeon, monsters, 
 [list]
 [*]Your walking keys move you up, down, left and right on the screen.
 [*]The mouse moves a cursor. You face it, attack towards it and shoot at it. It turns red on a monster, and gets a yellow square on a thing to pick up and a green diamond on a thing to use.
-[*]Attack, use, inventory, hotbar, map and everything else are the keys and buttons you already have.
+[*][b]Q[/b] and [b]E[/b] turn the view a quarter round, to see a place from its other sides. They are the game's keys to drop and to use, so in this view [b]F[/b] is use and [b]G[/b] is drop (the mod tells you as a game starts, and you can name other keys in its settings file).
+[*]Attack, inventory, hotbar, map and everything else are the keys and buttons you already have.
 [*]Use works on what the cursor is on, or on whatever you are standing next to: doors, stairs, levers, things on the floor.
 [*]Ladders: walk into one to climb it, walk away from it to go down. A line under you says so when you stand by one, and a ladder is shown whole, on up past where the walls are cut off, so you see it is a way up.
 [*]You see what your character could see: walls and shut doors block your sight, and places you have been stay on screen, dimmed.
@@ -44,7 +45,7 @@ The first time it runs, the mod writes one small text file, [b]save/delver2d.txt
 [*]This mod itself changes none of the game's files (the code mod loader it needs does: it adds to delver.jar) and writes only its own settings file. Your saves are ordinary Delver saves. Switch the mod off and you are back in first person.
 [*]What you see from above is marked on the game's own map, so the map can fill in a little more than it would in first person.
 [*]Monsters you cannot see from where you stand are not shown. With nothing under the cursor, you aim at the nearest monster in the way you face, whatever its height; four corners mark what will be hit.
-[*]Works with a controller: left stick walks, right stick aims, right trigger attacks the marked monster, Back switches to first person, up and down on the D-pad zoom. The rest is as set in the game's options. One switched on after the game was started is found when you next pause; give it ten seconds.
+[*]Works with a controller: left stick walks, right stick aims, right trigger attacks the marked monster, Back switches to first person, up and down on the D-pad zoom, left and right on it turn the view. The rest is as set in the game's options. One switched on after the game was started is found when you next pause; give it ten seconds.
 [*]It should work with texture packs and most other mods, since it only changes the view and the controls. Mods that change the camera or the renderer may not get along with it.
 [*]Works with Delver HD: its lighting, shade and picture settings apply to the view from above. Its effects that only reach a short way from the eye (haze and shadows round torches, drawn flames, mist) need an up-to-date Delver HD to show from above.
 [*]If something goes wrong inside the mod it switches itself off and the game carries on in first person.
