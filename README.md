@@ -12,7 +12,7 @@ importer each install one); without one the game ignores the mod's code and play
 | | |
 |---|---|
 | Walking keys | move up, down, left, right on the screen |
-| Mouse | moves the cursor; you attack and shoot towards it, and are drawn facing it, except while walking without fighting: then you are drawn facing the way you walk |
+| Mouse | moves the cursor; you attack and shoot towards it. You are drawn facing the way you last walked, until you fight or move the cursor: then you are drawn facing it |
 | Use | works on what the cursor is on, else on what you stand next to |
 | Ladders | walk into a ladder to climb it, away from it to go down; a line under you says so when you stand by one. A ladder is drawn whole, on up past where the walls are cut off |
 | F6 (F7 beside Doom Delver) | top-down / first person |
@@ -54,9 +54,13 @@ Whatever is in the air has a shadow on the ground straight under it, smaller and
 a jump, monsters that fly, arrows, spells and things thrown.
 
 What would be between the camera and you is taken out of the way: vines and the like that hang from ceilings are
-not shown (those on walls at the back of the picture stay), a wall or column in front of you shows the floor
-behind it and whoever stands there, and under a bridge the world is cut off below the bridge, which is left as
-panes of glass with the level above.
+not shown (those on walls at the back of the picture stay), and under a bridge the world is cut off below the bridge. The bridge itself
+stays, in its own wood, over whoever is under it, with a window in its boards round you. The walls on your side
+of a room stand as high as they are, in the same way: clearer in a round window about you, and about each monster
+you can see, where they are only low walls and the floor behind them shows. So do a pillar, the corner of a
+doorway and a thin wall between two rooms, when you are behind them, and the rock that lies behind such a wall,
+up to three tiles deep. What is built to stand like a wall (an arch, a beam, a stack of blocks, a shelf) has the
+same window in it while it stands before you or beside you.
 
 ## Settings
 
@@ -73,11 +77,11 @@ It is the only file the mod writes. Edit it with the game closed; delete it to g
 | `hideUnseen` | do not show monsters you could not see from where you stand |
 | `buildAnimation` | tiles drop into place as you first see them, and fall away once you have left them behind; off, everything you have seen is simply there |
 | `keepBehind` | how near you, in tiles, ground you cannot see any more stays (high ground drawn as rock too, such as the land round a sunken room): 6 usual, 3 or more, or 0 so that none ever falls away |
-| `nearWalls` | how high, in tiles, the walls on your side of a room stand: 0.3 usual, up to 0.8, or 0 to lay them flat; the higher, the more floor they hide |
+| `standingWalls` | the walls on your side of a room stand as high as they are, with a round window in them, and in the arches, beams and the like that stand before you, about you and about each monster you can see; `false`: they are only the low walls of `nearWalls`, and hide next to no floor |
+| `nearWalls` | how high, in tiles, the walls on your side of a room stand where they are cut down (everywhere, or in the windows of `standingWalls`): 0.3 usual, up to 0.8, or 0 to lay them flat; the higher, the more floor they hide |
 | `playerBar` | your health bar over your head; off, it is the game's, in the corner of the screen |
 | `healthBars`, `alertMarks`, `arrows`, `lightMeter`, `levelMarks` | the on-screen aids, each on its own switch |
 | `clearOverhead` | do not show what hangs overhead (vines, pipes), nor pictures on walls that are cut down, nor the rock over low doorways and galleries, and cut the world off under a bridge you are under |
-| `seeThroughWalls` | show the floor, and who stands on it, through a wall between the camera and you |
 | `terrainShading` | shade walls by the way they face and darker towards their foot, lift the floor you can walk to from where you stand a little, dim ground below your level (and the walls of a pit with it), light the brink of a drop that faces away from the camera, and tell the steps of a flight of stairs apart: each a shade of its own, the higher the lighter, with a shadow at its foot, and a ramp shaded as steps |
 | `heightTints` | tint ground by its height against yours, in plain steps: cooler and darker below you (three steps), warmer and lighter above (two); off, lower ground only goes darker by degrees. Needs `terrainShading` |
 | `figureLight` | light you and the monsters to go with the floor you stand on, lighter at the head and darker at the feet, with soft shadows in place of the game's purple ones; off, as the game lights them |
@@ -122,22 +126,33 @@ Once a frame, before the game's own turn (`java-src/delver2d/Main.java`):
   it is black; rock with known floor behind it is cut down to a low stub over that floor, so that it is seen to
   stand and yet hides next to nothing: it throws a shadow on the floor, and its top and outer side go darker away
   from the room, into the black of the rock (the block at the corner where two such walls meet is cut down with
-  them, and the player is not shown through them as through a high wall, but stands behind them); unless it has
-  open floor before it too, known or not yet seen, a pillar or a wall between two rooms, which stands as a
-  block as high as the game has drawn its faces, and those faces show, also the ones into a place not yet
+  them, and the player is not shown through them as through a high wall, but stands behind them; over its stub
+such a wall is then drawn again as high as it stands, last of all but a bridge overhead, farthest first, in its
+own stone, growing from the stub when it first appears, and clearer in a round window about the player and
+about each of the nearest monsters in their sight, so that there the picture is the one with the stubs; rock
+with known floor before it as well as behind, a pillar, the corner of a doorway or a thin wall between two
+rooms, is cut down and drawn standing in the same way; the faces the game itself drew of it cannot be made
+clear, so while a window is on such a wall that stands before whoever the window is about, the game is had to
+build that piece of the level without them, and its sides are drawn here in their place, in the light the game
+had on them; rock behind a wall that is cut down, up
+to three tiles of it towards the camera, is cut down to that wall's stub and drawn standing with it; a fixed
+model that stands a tile high or more before the player or beside them, a tree apart, is taken out of the
+game's own drawing for as long and drawn here in the same window, in the light of the open place by it); other rock with open floor before it, known or not yet
+  seen (and with `standingWalls` off, the pillars and thin walls too), stands as a block as high as the game has drawn its faces, and those faces show, also the ones into a place not yet
   seen; where a block's side goes on above the game's own face it wears that face's stone laid by height in
   the world, as the game lays it, so the courses run on), flat black
-  over the floor of every place not yet seen, land and bridges
-  above the cut as glass (a bridge or a deck as dim boards, with no bright outline), trees whole (the cut would
+  over the floor of every place not yet seen, land
+  above the cut as glass, a bridge or a deck above the cut in its own shape and wood (what the cut took off it
+  is drawn last of all, over the picture and whoever stands under it, hiding them as a bridge does, but clearer
+  in a round window about the player; who stands on it is drawn again over it), trees whole (the cut would
   leave a hollow cross of boards: what it took off is drawn over the picture from the cut up, farthest first, and
   a tree within a few steps of the player lets them be seen through it), the brink of a ledge that
   can be jumped up warmer and lighter (laid on as light, no line), shadows at the foot of walls and their rims a shade darker, the shadow of higher ground
   on lower ground or water behind it (a drop turned away from the camera shows no cliff, and without the shadow
   the two floors look like one; on water it is laid just over the waves the game draws), monsters whose heads are above
   the cut (as flat pictures, whatever the game or another mod draws them with), and the player with what they
-  hold. Two things are done in the stencil: whatever the game drew inside a place not yet seen (its walls,
-  pillars and furniture are built into the level's mesh and cannot be switched off) is painted black, and the
-  walls between the camera and the player are given a window onto the floor behind them.
+  hold. In the stencil, whatever the game drew inside a place not yet seen (its walls,
+  pillars and furniture are built into the level's mesh and cannot be switched off) is painted black.
 - **Ground** times how the world comes and goes: floor drops into place and rock comes up in a wave out from the
   player as they first see it, and ground they have left behind and cannot see shakes loose and falls, the
   farthest first. Come back while it falls and it comes back up from where it has got to. Only the picture
@@ -149,8 +164,23 @@ Once a frame, before the game's own turn (`java-src/delver2d/Main.java`):
   flat pictures lean over the tile behind: each goes or stays with the ground, or the wall, it stands on.
 - **Backs** makes the pictures of the player from behind, which the game has none of: it paints over the head,
   waistcoat and belt of the front pictures in their own colours when first needed, so no pictures ship with the
-  mod and a pack that recolours the game's people gets backs to match. If a mod puts somebody else in the
+  mod and a pack that recolours the game's people gets backs to match. Like the fronts they go to the right, the
+  head turned a little that way, and are mirrored for the left. If a mod puts somebody else in the
   player's place on the sheet, they are drawn from the front only.
+- **Hands** puts what you hold in your hands. The game's pictures of the player have a dagger painted into the
+  fist whatever you carry, so Backs takes it out of every one (Hands knows which dots it is, and where the fist
+  is in each picture) and World draws the game's own picture of the thing you do hold there instead, with the
+  fist over it: a blade follows the fist through a blow, a bow or a wand points at the cursor while you fight
+  and the bow is seen drawn back, a potion or a loaf is held upright, and a shield or lantern is on the other
+  arm. Seen from behind, what you hold is beyond you and you are drawn over it. Where a mod has put somebody
+  else on the sheet nothing is taken out, and a sword is left to whatever is painted there.
+  A shot leaves what you are seen to hold: an arrow the middle of the bow, a spell the end of the wand. The game
+  starts shots from where the hand is in first person, which from above is the middle of you, so before each of
+  the game's turns World puts the bow, wand or gun where it is drawn, and turns the shot that comes of it to
+  pass through what you aim at. Where the end of the wand is in a wall the shot starts from you, as before. How
+  steeply it flies is set as well, since from above there is no looking up or down: at the middle of the monster
+  it is meant for, or of the first one standing in its way, or to pass at body height over the ground under the
+  cursor. A shot that the game pulls down, an arrow, is sent a little higher for the fall on the way.
 - **The light on you and the monsters** is worked out in World, by one rule for all of them: the light of the
   level at their feet, the moving lights, the lift of the floor you can walk to and the tint of its height, never
   all dark and never so bright that a pale monster by a torch is a white patch. The monsters are still drawn by the game: it remembers
@@ -170,8 +200,10 @@ Once a frame, before the game's own turn (`java-src/delver2d/Main.java`):
   them before the frame is over; the game's rules and saves never see it. Pipes and the like fixed high on walls
   are built into the level's mesh: for that same stretch they bear the game's mark for a thing drawn one by one,
   and the pieces of the level are built again in it, so the mesh is built without them (and with them again
-  when the mod is switched off). It also tells the camera when the player is under a bridge, and the camera
-  cuts the world off lower.
+  when the mod is switched off). Bridges and platforms are left in the mesh: the game does not draw at all
+  what is taken out of it (it marks a model as built in again each time it comes to draw it), and a bridge
+  would be gone from under the player's feet. It also tells the camera when the player is under a bridge, and
+  the camera cuts the world off lower, under the beams the bridge's boards lie on.
 - **Lintels** has the game build the pieces of the level's mesh again, just before it draws the world, without
   the rock over low ways through (the face the game draws from a low ceiling up to a higher one beside it, which
   from above hangs in the air over the floor). For as long as that building takes, each open tile's ceiling is
@@ -211,8 +243,8 @@ installed game or its saves. `tools\package-workshop.ps1` and `workshop\UPLOAD.m
   kind may have its buttons and sticks mixed up until they are set in the game's options.
 - A sprite that reaches more than a third of a tile into a place not yet seen is painted out there.
 - Tiles at the very edge of the screen do not fall or drop in, they only go or appear: there is no picture of what is off the screen to move.
-- The low walls on the camera's side hide a strip of floor about a fifth of a tile wide at their foot, and the legs of who stands there. `nearWalls = 0` lays them flat.
-- Under a bridge the whole level above turns to glass, not only the bridge.
+- The walls on the camera's side hide the floor behind them, a tile deep or more, and what lies on it, except in the windows about you and about the monsters you can see. `standingWalls = false` cuts them down to low walls, which hide a strip about a fifth of a tile wide at their foot and the legs of who stands there; `nearWalls = 0` lays those flat.
+- Under a bridge the whole level above turns to glass. The bridge does not: it stays wood, with a window round you.
 - Land above the cut is glass only where the player can walk to it from where they stand, within fourteen tiles, through places they know (down any drop, up a jump, up ladders, over bridges). The rest is drawn as rock and what stands on it is hidden. A lift or a teleporter does not count as a way up.
 - Monsters that never move (traps, slimers) are not auto-aimed at and get no health bar until they notice you.
 - Tested with Delver HD's code mod running alongside (its monsters are models, not sprites): its shade, its
