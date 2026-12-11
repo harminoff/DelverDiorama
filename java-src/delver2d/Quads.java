@@ -10,6 +10,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
 import com.badlogic.gdx.math.Matrix4;
+import com.interrupt.dungeoneer.gfx.TextureAtlas;
 
 /** Draws textured, tinted four-cornered pieces in the world: a sprite batch with a height. */
 final class Quads {
@@ -22,6 +23,24 @@ final class Quads {
     static final int WINDOWS = 12;
     private final float[] windows = new float[WINDOWS * 4];
     private float wide = 1f;
+    /**
+     * How a sheet of the level's textures is read. Another mod (Delver HD) has those sheets read smoothly and keeps
+     * each texture pixel crisp in its own shaders; read plainly, as here before, such a sheet came out blurred, each
+     * pixel of a texture run into the next. So the same is done here: inside a texture pixel the read lands on its
+     * middle and is that pixel's colour, and only within a screen pixel of the line to the next does it slide
+     * across, blending the two. It is kept inside the texture's own place on the sheet, so nothing of the texture
+     * beside it shows along an edge. A sheet of no size is read as it is.
+     */
+    private static final String LOOK = "uniform vec3 u_sheet;\nvec4 look(vec2 at) {\n  if (u_sheet.x <= 0.0) return texture2D(u_texture, at);\n"
+            + "  vec2 texel = at * u_sheet.xy;\n  vec2 seam = floor(texel + 0.5);\n  vec2 across = max(fwidth(texel), vec2(0.0001));\n"
+            + "  vec2 inside = seam + clamp((texel - seam) / across, -0.5, 0.5);\n"
+            + "  float first = floor(texel.x / u_sheet.z) * u_sheet.z;\n  inside.x = clamp(inside.x, first + 0.5, first + u_sheet.z - 0.5);\n"
+            + "  return texture2D(u_texture, inside / u_sheet.xy);\n}\n";
+    /** False: sheets are read as they are, to see what the crisp read does (the dev server's /crisp). */
+    static boolean crisp = true;
+    /** The sheet each texture seen is of, or NONE: looked up once. */
+    private final java.util.IdentityHashMap<Texture, Object> sheets = new java.util.IdentityHashMap<Texture, Object>();
+    private static final Object NONE = new Object();
     private Texture texture;
     private int count;
     private final Matrix4 matrix = new Matrix4();
@@ -38,7 +57,6 @@ final class Quads {
             indices[i + 5] = (short) v;
         }
         mesh.setIndices(indices);
-        shader = SpriteBatch.createDefaultShader();
         String each = "attribute vec4 a_position;\nattribute vec4 a_color;\nattribute vec2 a_texCoord0;\nuniform mat4 u_projTrans;\n"
                 + "varying vec4 v_color;\nvarying vec2 v_at;\nvoid main() {\n  v_color = a_color;\n  v_at = a_texCoord0;\n  gl_Position = u_projTrans * a_position;\n}\n";
         String dot = "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_color;\nvarying vec2 v_at;\nuniform sampler2D u_texture;\n"
@@ -49,8 +67,20 @@ final class Quads {
             outline.dispose();
             outline = null;
         }
-        String twice = "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_color;\nvarying vec2 v_at;\nuniform sampler2D u_texture;\n"
-                + "void main() {\n  vec4 c = texture2D(u_texture, v_at);\n  gl_FragColor = vec4(c.rgb * v_color.rgb * 2.0, c.a * v_color.a);\n}\n";
+        // A tint's alpha comes a shade short of full (see windows below, and the game's own batch): made up here.
+        String whole = "attribute vec4 a_position;\nattribute vec4 a_color;\nattribute vec2 a_texCoord0;\nuniform mat4 u_projTrans;\n"
+                + "varying vec4 v_color;\nvarying vec2 v_at;\nvoid main() {\n  v_color = a_color;\n  v_color.a = v_color.a * (255.0 / 254.0);\n"
+                + "  v_at = a_texCoord0;\n  gl_Position = u_projTrans * a_position;\n}\n";
+        String plain = "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_color;\nvarying vec2 v_at;\nuniform sampler2D u_texture;\n" + LOOK
+                + "void main() {\n  gl_FragColor = v_color * look(v_at);\n}\n";
+        shader = new ShaderProgram(whole, plain);
+        if (!shader.isCompiled()) {
+            System.out.println("[Delver Diorama] textures read as they are: " + shader.getLog());
+            shader.dispose();
+            shader = SpriteBatch.createDefaultShader();
+        }
+        String twice = "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_color;\nvarying vec2 v_at;\nuniform sampler2D u_texture;\n" + LOOK
+                + "void main() {\n  vec4 c = look(v_at);\n  gl_FragColor = vec4(c.rgb * v_color.rgb * 2.0, c.a * v_color.a);\n}\n";
         strong = new ShaderProgram(each, twice);
         if (!strong.isCompiled()) {
             System.out.println("[Delver Diorama] no light on the player over their picture's own: " + strong.getLog());
@@ -82,8 +112,8 @@ final class Quads {
                     + "varying vec4 v_color;\nvarying vec2 v_at;\nvarying vec4 v_where;\nvoid main() {\n  v_color = a_color;\n  v_color.a = v_color.a * (255.0 / 254.0);\n"
                     + "  v_at = a_texCoord0;\n  gl_Position = u_projTrans * a_position;\n  v_where = gl_Position;\n}\n";
             String holed = "#ifdef GL_ES\nprecision mediump float;\n#endif\nvarying vec4 v_color;\nvarying vec2 v_at;\nvarying vec4 v_where;\n"
-                    + "uniform sampler2D u_texture;\nuniform vec4 u_window[" + WINDOWS + "];\nuniform float u_wide;\n"
-                    + "void main() {\n  vec4 c = v_color * texture2D(u_texture, v_at);\n  vec2 here = v_where.xy / v_where.w;\n  float solid = 1.0;\n"
+                    + "uniform sampler2D u_texture;\nuniform vec4 u_window[" + WINDOWS + "];\nuniform float u_wide;\n" + LOOK
+                    + "void main() {\n  vec4 c = v_color * look(v_at);\n  vec2 here = v_where.xy / v_where.w;\n  float solid = 1.0;\n"
                     + "  for (int i = 0; i < " + WINDOWS + "; i++) {\n    vec4 w = u_window[i];\n    if (w.z > 0.0) {\n"
                     + "      vec2 off = (here - w.xy) * vec2(u_wide, 1.0);\n"
                     + "      solid = min(solid, mix(w.w, 1.0, smoothstep(0.45, 1.0, length(off) / w.z)));\n    }\n  }\n"
@@ -268,6 +298,11 @@ final class Quads {
         with.begin();
         with.setUniformMatrix("u_projTrans", matrix);
         with.setUniformi("u_texture", 0);
+        if (with.hasUniform("u_sheet")) {
+            TextureAtlas sheet = crisp ? sheet() : null;
+            if (sheet == null) with.setUniformf("u_sheet", 0f, 0f, 0f);
+            else with.setUniformf("u_sheet", texture.getWidth(), texture.getHeight(), sheet.spriteSize);
+        }
         if (windowed) {
             with.setUniform4fv("u_window[0]", windows, 0, windows.length);
             with.setUniformf("u_wide", wide);
@@ -281,6 +316,30 @@ final class Quads {
     void end() {
         flush();
         texture = null;
+    }
+
+    /**
+     * The sheet of the level's textures that is being drawn from, if it is one that is read smoothly though the
+     * game did not ask for that (its own filter is off): one whose pixels are to be kept crisp here. A sheet the
+     * game itself has smooth, as a texture mod asked, stays smooth; so do the pictures made here, and the sprites.
+     */
+    private TextureAtlas sheet() {
+        if (texture.getMagFilter() != Texture.TextureFilter.Linear) return null;
+        Object known = sheets.get(texture);
+        if (known == null) {
+            if (sheets.size() > 64) sheets.clear();
+            known = NONE;
+            for (TextureAtlas atlas : TextureAtlas.cachedRepeatingAtlases.values()) {
+                if (atlas != null && atlas.texture == texture) {
+                    known = atlas;
+                    break;
+                }
+            }
+            sheets.put(texture, known);
+        }
+        if (known == NONE) return null;
+        TextureAtlas atlas = (TextureAtlas) known;
+        return atlas.filter || atlas.spriteSize <= 0 ? null : atlas;
     }
 
     static float color(float r, float g, float b, float a) {
@@ -297,5 +356,8 @@ final class Quads {
         shader = null;
         outline = null;
         strong = null;
+        pierced = null;
+        unpierced = false;
+        sheets.clear();
     }
 }

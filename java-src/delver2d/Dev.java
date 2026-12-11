@@ -260,6 +260,75 @@ final class Dev {
             Gdx.graphics.setWindowedMode((int) number(ask, "w", 1280f), (int) number(ask, "h", 720f));
             return "{\"window\":true}";
         }
+        if (path.equals("/crisp")) {
+            // /crisp?on=false: the level's textures are read as they are again, to compare with the crisp read.
+            if (ask.get("on") != null) Quads.crisp = Boolean.parseBoolean(ask.get("on"));
+            return "{\"crisp\":" + Quads.crisp + "}";
+        }
+        if (path.equals("/option")) {
+            // One of the game's own options, read or set while it runs: /option?name=fxaaEnabled&value=false.
+            // The game looks at them each frame; nothing is written to its options file by this.
+            Object options = com.interrupt.dungeoneer.game.Options.instance;
+            java.lang.reflect.Field field = options.getClass().getField(ask.get("name"));
+            String value = ask.get("value");
+            if (value != null) {
+                Class<?> kind = field.getType();
+                if (kind == boolean.class) field.setBoolean(options, Boolean.parseBoolean(value));
+                else if (kind == int.class) field.setInt(options, Integer.parseInt(value));
+                else if (kind == float.class) field.setFloat(options, Float.parseFloat(value));
+                else if (kind == String.class) field.set(options, value);
+                else return "{\"error\":\"not a kind this sets: " + kind.getSimpleName() + "\"}";
+            }
+            return "{\"" + field.getName() + "\":\"" + field.get(options) + "\"}";
+        }
+        if (path.equals("/tex")) {
+            // Every picture the game has on the graphics card: its size, how it is made smaller and larger on
+            // screen, and the file it is from. With ?min= and ?mag= (Nearest, Linear, MipMapLinearLinear...) and
+            // ?of= part of a file's name, those are set so, to see what a filter does to the picture.
+            com.badlogic.gdx.utils.Array<?> textures = alive(com.badlogic.gdx.graphics.Texture.class, "managedTextures");
+            final String of = ask.get("of"), min = ask.get("min"), mag = ask.get("mag");
+            final java.util.List<com.badlogic.gdx.graphics.Texture> set = new java.util.ArrayList<com.badlogic.gdx.graphics.Texture>();
+            StringBuilder s = new StringBuilder("[");
+            for (int i = 0; textures != null && i < textures.size; i++) {
+                com.badlogic.gdx.graphics.Texture texture = (com.badlogic.gdx.graphics.Texture) textures.get(i);
+                com.badlogic.gdx.graphics.TextureData data = texture.getTextureData();
+                String file = data instanceof com.badlogic.gdx.graphics.glutils.FileTextureData
+                        ? ((com.badlogic.gdx.graphics.glutils.FileTextureData) data).getFileHandle().path().replace('\\', '/') : "";
+                if (of != null && file.contains(of) && (min != null || mag != null)) set.add(texture);
+                if (s.length() > 1) s.append(",");
+                s.append("\n{\"file\":\"").append(file).append("\",\"w\":").append(texture.getWidth()).append(",\"h\":").append(texture.getHeight())
+                        .append(",\"min\":\"").append(texture.getMinFilter()).append("\",\"mag\":\"").append(texture.getMagFilter())
+                        .append("\",\"mips\":").append(data != null && data.useMipMaps()).append("}");
+            }
+            // The game's own sheets of walls, floors and sprites are not in that list: it makes them from pixels.
+            for (int which = 0; which < 2; which++) {
+                com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.gfx.TextureAtlas> sheets = which == 0
+                        ? com.interrupt.dungeoneer.gfx.TextureAtlas.getAllRepeatingAtlases() : com.interrupt.dungeoneer.gfx.TextureAtlas.getAllSpriteAtlases();
+                for (int i = 0; sheets != null && i < sheets.size; i++) {
+                    com.interrupt.dungeoneer.gfx.TextureAtlas sheet = sheets.get(i);
+                    if (sheet == null || sheet.texture == null) continue;
+                    String file = String.valueOf(sheet.filename);
+                    if (of != null && file.contains(of) && (min != null || mag != null)) set.add(sheet.texture);
+                    if (s.length() > 1) s.append(",");
+                    s.append("\n{\"sheet\":\"").append(sheet.name).append("\",\"file\":\"").append(file).append("\",\"tile\":").append(sheet.spriteSize)
+                            .append(",\"w\":").append(sheet.texture.getWidth()).append(",\"h\":").append(sheet.texture.getHeight())
+                            .append(",\"min\":\"").append(sheet.texture.getMinFilter()).append("\",\"mag\":\"").append(sheet.texture.getMagFilter())
+                            .append("\",\"filter\":").append(sheet.filter).append(",\"repeating\":").append(which == 0).append("}");
+                }
+            }
+            if (!set.isEmpty()) {
+                Gdx.app.postRunnable(new Runnable() {
+                    @Override
+                    public void run() {
+                        for (com.badlogic.gdx.graphics.Texture texture : set) {
+                            texture.setFilter(min == null ? texture.getMinFilter() : com.badlogic.gdx.graphics.Texture.TextureFilter.valueOf(min),
+                                    mag == null ? texture.getMagFilter() : com.badlogic.gdx.graphics.Texture.TextureFilter.valueOf(mag));
+                        }
+                    }
+                });
+            }
+            return s.append("]").toString();
+        }
         if (path.equals("/gl")) {
             // What the game has on the graphics card and has not let go of: shapes, pictures, shaders. With
             // ?mark=1 those there now are remembered, and from then on the ones made since are told, by kind:
