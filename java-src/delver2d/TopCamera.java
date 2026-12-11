@@ -332,8 +332,6 @@ final class TopCamera extends PerspectiveCamera {
         GlRenderer.fogStart = depthNumber(hereX + upX * 10f, fh - 0.5f, hereY + upY * 10f);
         GlRenderer.fogEnd = depthNumber(hereX + upX * 22f, fh - 0.5f, hereY + upY * 22f);
         fogTaken = true;
-        debug = "fog " + GlRenderer.fogStart + ".." + GlRenderer.fogEnd + " here " + depthNumber(fx, fh - 0.5f, fy)
-                + " w " + (combined.val[Matrix4.M30] * fx + combined.val[Matrix4.M31] * (fh - 0.5f) + combined.val[Matrix4.M32] * fy + combined.val[Matrix4.M33]);
     }
 
     /**
@@ -424,7 +422,12 @@ final class TopCamera extends PerspectiveCamera {
 
     /** For the dev tools. */
     static boolean cutOn = true;
-    String debug = "";
+
+    /** For the dev tools: put together only when asked for, not each time the camera is set, many times a frame. */
+    String debug() {
+        return "fog " + GlRenderer.fogStart + ".." + GlRenderer.fogEnd + " here " + depthNumber(fx, fh - 0.5f, fy)
+                + " w " + (combined.val[Matrix4.M30] * fx + combined.val[Matrix4.M31] * (fh - 0.5f) + combined.val[Matrix4.M32] * fy + combined.val[Matrix4.M33]);
+    }
 
     private float depthNumber(float x, float height, float y) {
         float[] m = combined.val;

@@ -260,6 +260,86 @@ final class Dev {
             Gdx.graphics.setWindowedMode((int) number(ask, "w", 1280f), (int) number(ask, "h", 720f));
             return "{\"window\":true}";
         }
+        if (path.equals("/gl")) {
+            // What the game has on the graphics card and has not let go of: shapes, pictures, shaders. With
+            // ?mark=1 those there now are remembered, and from then on the ones made since are told, by kind:
+            // whatever grows with each level or each game begun is never let go of by whoever made it.
+            com.badlogic.gdx.utils.Array<?> meshes = alive(com.badlogic.gdx.graphics.Mesh.class, "meshes");
+            com.badlogic.gdx.utils.Array<?> textures = alive(com.badlogic.gdx.graphics.Texture.class, "managedTextures");
+            com.badlogic.gdx.utils.Array<?> shaders = alive(com.badlogic.gdx.graphics.glutils.ShaderProgram.class, "shaders");
+            java.util.TreeMap<String, Integer> kinds = new java.util.TreeMap<String, Integer>();
+            int fresh = 0;
+            if (glMarked != null && !ask.containsKey("mark")) {
+                for (int i = 0; meshes != null && i < meshes.size; i++) {
+                    com.badlogic.gdx.graphics.Mesh mesh = (com.badlogic.gdx.graphics.Mesh) meshes.get(i);
+                    if (glMarked.containsKey(mesh)) continue;
+                    fresh++;
+                    count(kinds, "mesh " + mesh.getMaxVertices() + " corners " + mesh.getMaxIndices() + " indices " + mesh.getVertexAttributes().size() + " parts");
+                }
+                for (int i = 0; textures != null && i < textures.size; i++) {
+                    com.badlogic.gdx.graphics.Texture texture = (com.badlogic.gdx.graphics.Texture) textures.get(i);
+                    if (glMarked.containsKey(texture)) continue;
+                    fresh++;
+                    com.badlogic.gdx.graphics.TextureData data = texture.getTextureData();
+                    String of = data instanceof com.badlogic.gdx.graphics.glutils.FileTextureData
+                            ? " " + ((com.badlogic.gdx.graphics.glutils.FileTextureData) data).getFileHandle().path().replace('\\', '/') : "";
+                    count(kinds, "picture " + texture.getWidth() + "x" + texture.getHeight() + " " + (data == null ? "?" : data.getClass().getSimpleName()) + of);
+                }
+                for (int i = 0; shaders != null && i < shaders.size; i++) {
+                    com.badlogic.gdx.graphics.glutils.ShaderProgram shader = (com.badlogic.gdx.graphics.glutils.ShaderProgram) shaders.get(i);
+                    if (glMarked.containsKey(shader)) continue;
+                    fresh++;
+                    String source = String.valueOf(shader.getFragmentShaderSource());
+                    count(kinds, "shader " + source.length() + " long " + Integer.toHexString(source.hashCode()));
+                }
+            }
+            if (ask.containsKey("mark")) {
+                glMarked = new java.util.IdentityHashMap<Object, Boolean>();
+                for (int i = 0; meshes != null && i < meshes.size; i++) glMarked.put(meshes.get(i), Boolean.TRUE);
+                for (int i = 0; textures != null && i < textures.size; i++) glMarked.put(textures.get(i), Boolean.TRUE);
+                for (int i = 0; shaders != null && i < shaders.size; i++) glMarked.put(shaders.get(i), Boolean.TRUE);
+            }
+            StringBuilder s = new StringBuilder("{\"meshes\":").append(meshes == null ? 0 : meshes.size)
+                    .append(",\"pictures\":").append(textures == null ? 0 : textures.size)
+                    .append(",\"shaders\":").append(shaders == null ? 0 : shaders.size).append(",\"new\":").append(fresh).append(",\"kinds\":{");
+            int told = 0;
+            for (java.util.Map.Entry<String, Integer> kind : kinds.entrySet()) {
+                if (told++ > 0) s.append(",");
+                s.append("\n\"").append(kind.getKey().replace("\"", "'")).append("\":").append(kind.getValue());
+            }
+            return s.append("}}").toString();
+        }
+        if (path.equals("/tris")) {
+            // The game's table of what collides with the level: its lists, what is in them, and how much of that
+            // a list has twice. "sum" is the same for two tables that hold the same triangles, however often.
+            Object table = com.interrupt.dungeoneer.gfx.GlRenderer.triangleSpatialHash;
+            java.lang.reflect.Field hash = table.getClass().getDeclaredField("hash");
+            hash.setAccessible(true);
+            int lists = 0, entries = 0, twice = 0, longest = 0;
+            long sum = 0;
+            synchronized (table) {
+                com.badlogic.gdx.utils.IntMap<?> all = (com.badlogic.gdx.utils.IntMap<?>) hash.get(table);
+                for (com.badlogic.gdx.utils.IntMap.Entry<?> one : all.entries()) {
+                    if (one.value == null) continue;
+                    com.badlogic.gdx.utils.Array<?> list = (com.badlogic.gdx.utils.Array<?>) one.value;
+                    lists++;
+                    entries += list.size;
+                    longest = Math.max(longest, list.size);
+                    for (int i = 0; i < list.size; i++) {
+                        boolean again = false;
+                        for (int j = 0; j < i && !again; j++) again = Lintels.same(list.items[i], list.items[j]);
+                        if (again) {
+                            twice++;
+                            continue;
+                        }
+                        com.interrupt.dungeoneer.collision.CollisionTriangle t = (com.interrupt.dungeoneer.collision.CollisionTriangle) list.items[i];
+                        sum += (one.key * 31L + t.v1.hashCode()) * 7L + t.v2.hashCode() * 13L + t.v3.hashCode() * 17L + (t.collisionType == null ? 0 : t.collisionType.ordinal());
+                    }
+                }
+            }
+            return "{\"lists\":" + lists + ",\"entries\":" + entries + ",\"twice\":" + twice + ",\"longest\":" + longest + ",\"sum\":" + sum
+                    + ",\"builds\":" + m.veil.shape.builds + ",\"tookOut\":" + m.veil.shape.tookOut + "}";
+        }
         if (path.equals("/bake")) {
             // How much of the fixed models is built into the piece of the level the player is in.
             com.interrupt.dungeoneer.gfx.WorldChunk piece = com.interrupt.dungeoneer.GameManager.renderer.GetWorldChunkAt((int) Math.floor(Game.instance.player.x), (int) Math.floor(Game.instance.player.y));
@@ -271,7 +351,8 @@ final class Dev {
             }
             return "{\"built\":" + (piece != null && piece.hasBuilt) + ",\"corners\":" + corners
                     + ",\"open\":" + m.veil.shape.active + ",\"failed\":" + m.veil.shape.failed
-                    + ",\"pieces\":" + m.veil.shape.lastBuilt + ",\"ms\":" + m.veil.shape.lastMillis + "}";
+                    + ",\"pieces\":" + m.veil.shape.lastBuilt + ",\"ms\":" + m.veil.shape.lastMillis
+                    + ",\"builds\":" + m.veil.shape.builds + ",\"tookOut\":" + m.veil.shape.tookOut + "}";
         }
         if (path.equals("/toggle")) {
             m.wanted = !m.wanted;
@@ -539,6 +620,10 @@ final class Dev {
                 return "{\"god\":false}";
             }
             p.godMode = true;
+            p.hp = p.getMaxHp();
+            // Asked for once already: one of these goes round for as long as the game runs, and each more would too.
+            if (keptWhole) return "{\"hp\":" + p.hp + "}";
+            keptWhole = true;
             // The test character is kept whole from now on: a picture takes longer to set up than a rat takes to bite.
             Gdx.app.postRunnable(new Runnable() {
                 @Override
@@ -676,7 +761,7 @@ final class Dev {
         }
         if (path.equals("/cut")) {
             TopCamera.cutOn = number(ask, "on", 1f) > 0.5f;
-            return "{\"cut\":" + TopCamera.cutOn + ",\"debug\":\"" + m.top.debug + "\"}";
+            return "{\"cut\":" + TopCamera.cutOn + ",\"debug\":\"" + m.top.debug() + "\"}";
         }
         if (path.equals("/clear")) {
             // Takes the monsters near the player out of the level, for a picture in peace.
@@ -831,5 +916,24 @@ final class Dev {
             s.append("[\"").append(e.getClass().getSimpleName()).append("\",").append(ray.origin.dst(at)).append(',').append(e.x).append(',').append(e.y).append(']');
         }
         return s.append("]}").toString();
+    }
+    /** Whether the test character is being kept whole already: see /god. */
+    private static boolean keptWhole;
+    /** What was on the graphics card when /gl was last told to remember it. */
+    private static java.util.IdentityHashMap<Object, Boolean> glMarked;
+
+    /** libGDX's own list of what it has made on the graphics card and not let go of, of one kind. */
+    private static com.badlogic.gdx.utils.Array<?> alive(Class<?> kind, String list) throws Exception {
+        java.lang.reflect.Field field = kind.getDeclaredField(list);
+        field.setAccessible(true);
+        Object all = field.get(null);
+        Object mine = all instanceof java.util.Map ? ((java.util.Map<?, ?>) all).get(Gdx.app)
+                : ((com.badlogic.gdx.utils.ObjectMap<Object, Object>) all).get(Gdx.app);
+        return (com.badlogic.gdx.utils.Array<?>) mine;
+    }
+
+    private static void count(java.util.Map<String, Integer> kinds, String kind) {
+        Integer so = kinds.get(kind);
+        kinds.put(kind, so == null ? 1 : so + 1);
     }
 }
