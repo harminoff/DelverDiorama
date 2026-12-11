@@ -135,7 +135,7 @@ final class TrueDepth {
         } catch (Throwable unable) {
             broken = true;
             debug = "broken";
-            System.out.println("[Delver 2D] depth left as it is: " + unable);
+            System.out.println("[Delver Diorama] depth left as it is: " + unable);
         } finally {
             // The game gets its drawing back as it expects to find it.
             gl.glBindTexture(GL20.GL_TEXTURE_2D, 0);

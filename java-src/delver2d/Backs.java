@@ -103,7 +103,7 @@ final class Backs {
             try {
                 make(sheet);
             } catch (RuntimeException unreadable) {
-                System.out.println("[Delver 2D] the player has no back: " + unreadable);
+                System.out.println("[Delver Diorama] the player has no back: " + unreadable);
                 dispose();
                 madeFrom = sheet.texture;
             }

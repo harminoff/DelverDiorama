@@ -1,4 +1,4 @@
-# Builds Delver 2D's code: java-src\ compiled into mod\Delver2D\java\ as Java 8 bytecode, with main.txt (the
+# Builds Delver Diorama's code: java-src\ compiled into mod\DelverDiorama\java\ as Java 8 bytecode, with main.txt (the
 # class a code mod loader starts).
 #
 # Delver ships its own Java 8 with no compiler, so the classes are committed with the mod. The game runs them
@@ -6,7 +6,7 @@
 # install one); otherwise the folder is ignored and the game plays as it always does.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
-    [string]$ModName = "Delver2D"
+    [string]$ModName = "DelverDiorama"
 )
 $ErrorActionPreference = 'Stop'
 

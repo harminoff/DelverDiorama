@@ -60,7 +60,7 @@ final class Props {
             board.setIndices(new short[] {0, 1, 2, 2, 3, 0});
         } catch (Exception unable) {
             broken = true;
-            System.out.println("[Delver 2D] things are cut up with the ground: " + unable);
+            System.out.println("[Delver Diorama] things are cut up with the ground: " + unable);
         }
         return !broken;
     }

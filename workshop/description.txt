@@ -1,4 +1,4 @@
-[h1]Delver 2D[/h1]
+[h1]Delver Diorama[/h1]
 
 Delver as a 2.5D top-down roguelike. The same game, the same dungeon, monsters, items and saves, seen from above and from one corner, as in an isometric game, with the roof cut away.
 

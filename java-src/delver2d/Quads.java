@@ -41,7 +41,7 @@ final class Quads {
                 + "void main() {\n  if (texture2D(u_texture, v_at).a < 0.5) discard;\n  gl_FragColor = v_color;\n}\n";
         outline = new ShaderProgram(each, dot);
         if (!outline.isCompiled()) {
-            System.out.println("[Delver 2D] no flashes: " + outline.getLog());
+            System.out.println("[Delver Diorama] no flashes: " + outline.getLog());
             outline.dispose();
             outline = null;
         }
@@ -49,7 +49,7 @@ final class Quads {
                 + "void main() {\n  vec4 c = texture2D(u_texture, v_at);\n  gl_FragColor = vec4(c.rgb * v_color.rgb * 2.0, c.a * v_color.a);\n}\n";
         strong = new ShaderProgram(each, twice);
         if (!strong.isCompiled()) {
-            System.out.println("[Delver 2D] no light on the player over their picture's own: " + strong.getLog());
+            System.out.println("[Delver Diorama] no light on the player over their picture's own: " + strong.getLog());
             strong.dispose();
             strong = null;
         }

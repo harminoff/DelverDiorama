@@ -62,9 +62,9 @@ final class Dev {
             });
             server.setExecutor(null);
             server.start();
-            System.out.println("[Delver 2D] dev tools on port " + port);
+            System.out.println("[Delver Diorama] dev tools on port " + port);
         } catch (Throwable error) {
-            System.out.println("[Delver 2D] dev tools did not start: " + error);
+            System.out.println("[Delver Diorama] dev tools did not start: " + error);
         }
     }
 

@@ -1,17 +1,17 @@
-# Makes the folder to upload to the Steam Workshop: dist\Delver2D, a fresh build of the code and a clean copy
-# of mod\Delver2D. See workshop\UPLOAD.md.
+# Makes the folder to upload to the Steam Workshop: dist\DelverDiorama, a fresh build of the code and a clean copy
+# of mod\DelverDiorama. See workshop\UPLOAD.md.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
     [switch]$NoBuild
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$mod = Join-Path $root 'mod\Delver2D'
-$out = Join-Path $root 'dist\Delver2D'
+$mod = Join-Path $root 'mod\DelverDiorama'
+$out = Join-Path $root 'dist\DelverDiorama'
 
 if (-not $NoBuild) { & (Join-Path $PSScriptRoot 'build-java.ps1') -GameDir $GameDir }
 foreach ($needed in 'java\main.txt', 'java\delver2d\Main.class', 'modPreview.png') {
-    if (-not (Test-Path -LiteralPath (Join-Path $mod $needed))) { throw "mod\Delver2D\$needed is missing" }
+    if (-not (Test-Path -LiteralPath (Join-Path $mod $needed))) { throw "mod\DelverDiorama\$needed is missing" }
 }
 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
@@ -23,5 +23,5 @@ if (Get-ChildItem $out -Recurse -Filter 'Dev*.class') { throw "The test tools ar
 $files = @(Get-ChildItem $out -Recurse -File)
 "Packaged $($files.Count) file(s), $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1KB)) KB, into $out"
 if (-not (Test-Path (Join-Path $out 'modInfo.json'))) {
-    "No modInfo.json yet: DelvEdit writes it into the folder on the first upload. Copy it back to mod\Delver2D afterwards."
+    "No modInfo.json yet: DelvEdit writes it into the folder on the first upload. Copy it back to mod\DelverDiorama afterwards."
 }

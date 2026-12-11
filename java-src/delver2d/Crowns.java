@@ -73,7 +73,7 @@ final class Crowns {
             baked.setAccessible(true);
         } catch (Exception unable) {
             broken = true;
-            System.out.println("[Delver 2D] the tops of trees are not drawn: " + unable);
+            System.out.println("[Delver Diorama] the tops of trees are not drawn: " + unable);
         }
         return !broken;
     }

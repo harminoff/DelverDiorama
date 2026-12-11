@@ -93,7 +93,7 @@ final class Pad extends ControllerAdapter {
             active = false;
             move.set(0f, 0f);
             look.set(0f, 0f);
-            System.out.println("[Delver 2D] no controller from now on: " + problem);
+            System.out.println("[Delver Diorama] no controller from now on: " + problem);
         }
     }
 
@@ -268,12 +268,12 @@ final class Pad extends ControllerAdapter {
                     searchCost = (System.nanoTime() - began) / 1e6f;
                     if (!looked.getJoysticks().isEmpty()) found = looked;
                 } catch (Throwable none) {
-                    System.out.println("[Delver 2D] could not look for a controller: " + none);
+                    System.out.println("[Delver Diorama] could not look for a controller: " + none);
                 } finally {
                     searching = false;
                 }
             }
-        }, "Delver 2D controllers");
+        }, "Delver Diorama controllers");
         search.setDaemon(true);
         search.start();
     }
@@ -282,7 +282,7 @@ final class Pad extends ControllerAdapter {
     private void adopt(Ois seen) throws Exception {
         Object reader = reader();
         if (reader == null) {
-            System.out.println("[Delver 2D] a controller was found, but nothing that reads it");
+            System.out.println("[Delver Diorama] a controller was found, but nothing that reads it");
             return;
         }
         Field ois = OisControllers.class.getDeclaredField("ois"), list = OisControllers.class.getDeclaredField("controllers");
@@ -309,7 +309,7 @@ final class Pad extends ControllerAdapter {
             Controllers.addListener(games);
         }
         Game.ShowMessage("Controller found", 2f);
-        System.out.println("[Delver 2D] controller found: " + Controllers.getControllers().first().getName());
+        System.out.println("[Delver Diorama] controller found: " + Controllers.getControllers().first().getName());
     }
 
     /** The library's reader of controllers. Nothing keeps it but its own turn in each frame. */

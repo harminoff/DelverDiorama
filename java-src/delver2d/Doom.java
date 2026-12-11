@@ -44,7 +44,7 @@ final class Doom {
             if (with == null) type.getMethod(method).invoke(null);
             else type.getMethod(method, String.class).invoke(null, with);
         } catch (Exception absent) {
-            System.out.println("[Delver 2D] Doom Delver does not answer: " + absent);
+            System.out.println("[Delver Diorama] Doom Delver does not answer: " + absent);
         }
     }
 

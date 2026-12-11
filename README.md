@@ -1,4 +1,4 @@
-# Delver 2D
+# Delver Diorama
 
 A code mod for [Delver](https://store.steampowered.com/app/249630/Delver/) (v1.08) that turns it into a top-down
 roguelike in 2.5D: the same game, seen from above and from one corner, as in an isometric game, with the roof cut
@@ -199,7 +199,7 @@ Needs a JDK (9 or newer) on the path and Delver installed.
 .\tools\build-java.ps1
 ```
 
-compiles `java-src\` to Java 8 classes in `mod\Delver2D\java\`. To play it, link or copy `mod\Delver2D` into
+compiles `java-src\` to Java 8 classes in `mod\DelverDiorama\java\`. To play it, link or copy `mod\DelverDiorama` into
 `<Delver>\mods\` and switch it on in Manage Mods.
 
 `tools\devgame.ps1 -Dir <folder> -Setup` makes a private copy of the game for testing without touching the

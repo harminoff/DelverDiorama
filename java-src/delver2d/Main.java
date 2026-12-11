@@ -29,7 +29,7 @@ import com.interrupt.dungeoneer.gfx.decals.DDecal;
 import java.lang.reflect.Field;
 
 /**
- * Delver 2D: Delver played from straight above, as a top-down roguelike.
+ * Delver Diorama: Delver played from straight above, as a top-down roguelike.
  *
  * Nothing of the game is replaced on disk. Once a frame, before the game's own turn, this:
  *  - puts a camera that looks straight down where the renderer keeps its camera ({@link TopCamera}), so the
@@ -103,7 +103,7 @@ public final class Main implements Runnable {
                     // The game is closing.
                 }
             }
-        }, "Delver 2D");
+        }, "Delver Diorama");
         waiter.setDaemon(true);
         waiter.start();
         try {
@@ -111,7 +111,7 @@ public final class Main implements Runnable {
         } catch (Throwable absent) {
             // The test tools are not part of the mod as players get it.
         }
-        System.out.println("[Delver 2D] code started");
+        System.out.println("[Delver Diorama] code started");
     }
 
     /** False once it has given up. */
@@ -126,12 +126,12 @@ public final class Main implements Runnable {
 
     private boolean failed(String where, Throwable error) {
         problem = where + ": " + error;
-        System.out.println("[Delver 2D] " + problem);
+        System.out.println("[Delver Diorama] " + problem);
         // Where it happened, within the mod: without that a report of it can hardly be acted on.
         StackTraceElement[] at = error.getStackTrace();
         for (int i = 0, shown = 0; i < at.length && shown < 6; i++) {
             if (!at[i].getClassName().startsWith("delver2d.") && shown > 0) break;
-            System.out.println("[Delver 2D]     at " + at[i]);
+            System.out.println("[Delver Diorama]     at " + at[i]);
             shown++;
         }
         if (++failures < 3) return true;
@@ -141,9 +141,9 @@ public final class Main implements Runnable {
         } catch (Throwable ignored) {
             // Nothing more to put back.
         }
-        System.out.println("[Delver 2D] the view from above is off until the game restarts");
+        System.out.println("[Delver Diorama] the view from above is off until the game restarts");
         try {
-            Game.ShowMessage("Delver 2D ran into a problem and switched itself off", 6f);
+            Game.ShowMessage("Delver Diorama ran into a problem and switched itself off", 6f);
         } catch (Throwable ignored) {
             // No game to tell.
         }
@@ -249,8 +249,8 @@ public final class Main implements Runnable {
 
         if (game != greeted) {
             greeted = game;
-            if (pad.active) Game.ShowMessage("Delver 2D: " + Pad.name(settings.padViewButton) + " first person, up and down on the D-pad zoom", 5f);
-            else Game.ShowMessage("Delver 2D: " + Input.Keys.toString(settings.toggleKey()) + " first person, "
+            if (pad.active) Game.ShowMessage("Delver Diorama: " + Pad.name(settings.padViewButton) + " first person, up and down on the D-pad zoom", 5f);
+            else Game.ShowMessage("Delver Diorama: " + Input.Keys.toString(settings.toggleKey()) + " first person, "
                     + Input.Keys.toString(settings.zoomOutKey) + " and " + Input.Keys.toString(settings.zoomInKey) + " zoom", 5f);
         }
         boolean playing = Controls.playing(game);
@@ -484,7 +484,7 @@ public final class Main implements Runnable {
             }
         };
         hooked = renderer;
-        System.out.println("[Delver 2D] the view from above is in place");
+        System.out.println("[Delver Diorama] the view from above is in place");
     }
 
     /** The renderer's own sprite pool, with this mod's drawing after the sprites have been handed back. */

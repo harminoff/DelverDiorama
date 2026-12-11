@@ -24,9 +24,9 @@ if ($Setup) {
     if (Test-Path -LiteralPath $original) { Copy-Item $original $Dir -Force }
     robocopy (Join-Path $GameDir 'jre-x64-windows') (Join-Path $Dir 'jre-x64-windows') /E /NFL /NDL /NJH /NJS | Out-Null
     robocopy (Join-Path $GameDir 'save') (Join-Path $Dir 'save') /E /NFL /NDL /NJH /NJS | Out-Null
-    $link = Join-Path $Dir 'mods\Delver2D'
-    if (-not (Test-Path $link)) { cmd /c mklink /J "$link" "$(Join-Path $root 'mod\Delver2D')" | Out-Null }
-    Set-Content (Join-Path $Dir 'save\modslist.dat') '{"modsEnabled": {"mods/Delver2D": true}}' -Encoding ascii
+    $link = Join-Path $Dir 'mods\DelverDiorama'
+    if (-not (Test-Path $link)) { cmd /c mklink /J "$link" "$(Join-Path $root 'mod\DelverDiorama')" | Out-Null }
+    Set-Content (Join-Path $Dir 'save\modslist.dat') '{"modsEnabled": {"mods/DelverDiorama": true}}' -Encoding ascii
     Set-Content (Join-Path $Dir 'save\options.txt') '{"fxaaEnabled": true,"key_attack": -1,"key_jump": 62,"enablePostProcessing": true}' -Encoding ascii
 }
 

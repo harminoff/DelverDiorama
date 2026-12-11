@@ -538,7 +538,7 @@ final class World {
             return true;
         } catch (RuntimeException unable) {
             pictureBroken = true;
-            System.out.println("[Delver 2D] tiles do not move: " + unable);
+            System.out.println("[Delver Diorama] tiles do not move: " + unable);
             return false;
         }
     }
@@ -1884,7 +1884,7 @@ final class World {
             quads.end();
         } catch (Throwable unable) {
             probeBroken = true;
-            System.out.println("[Delver 2D] wall looks not measured: " + unable);
+            System.out.println("[Delver Diorama] wall looks not measured: " + unable);
         } finally {
             // Back to whatever the game was drawing into, which may be a picture of its own and not the screen.
             gl.glBindFramebuffer(GL20.GL_FRAMEBUFFER, bound);

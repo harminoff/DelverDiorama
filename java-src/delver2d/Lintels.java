@@ -226,7 +226,7 @@ final class Lintels {
         active = false;
         state.clear();
         todo.clear();
-        System.out.println("[Delver 2D] the rock over low ways stays in the picture: " + wrong);
+        System.out.println("[Delver Diorama] the rock over low ways stays in the picture: " + wrong);
         try {
             if (of != null) lower(of);
             GlRenderer renderer = GameManager.renderer;
@@ -236,7 +236,7 @@ final class Lintels {
                 if (piece != null && piece.hasBuilt) piece.refresh();
             }
         } catch (Throwable worse) {
-            System.out.println("[Delver 2D] the level's shape was not built again: " + worse);
+            System.out.println("[Delver Diorama] the level's shape was not built again: " + worse);
         }
     }
 

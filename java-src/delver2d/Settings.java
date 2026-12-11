@@ -94,7 +94,7 @@ final class Settings {
             // the lens there were once a choice of: it is written out whole.
             if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || !read.containsKey("nearwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || read.containsKey("viewkey") || read.containsKey("view")) write(file);
         } catch (Throwable unreadable) {
-            System.out.println("[Delver 2D] settings not read, defaults used: " + unreadable);
+            System.out.println("[Delver Diorama] settings not read, defaults used: " + unreadable);
         }
     }
 
@@ -116,13 +116,13 @@ final class Settings {
         try {
             write(Game.getFile(FILE));
         } catch (Throwable unwritable) {
-            System.out.println("[Delver 2D] settings not saved: " + unwritable);
+            System.out.println("[Delver Diorama] settings not saved: " + unwritable);
         }
     }
 
     private void write(FileHandle file) {
         StringBuilder s = new StringBuilder();
-        s.append("# Delver 2D settings. Edit with the game closed. Delete this file to get the defaults back.\n");
+        s.append("# Delver Diorama settings. Edit with the game closed. Delete this file to get the defaults back.\n");
         s.append("# Keys are named as on the keyboard: F1 to F12, A to Z, 0 to 9, - and =, Tab, Home, End, Insert, ...\n");
         s.append("toggleKey = ").append(Input.Keys.toString(toggleKey)).append("\n");
         s.append("zoomOutKey = ").append(Input.Keys.toString(zoomOutKey)).append("\n");

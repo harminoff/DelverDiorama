@@ -103,7 +103,7 @@ final class TiltShift {
             shader.end();
         } catch (Throwable unable) {
             broken = true;
-            System.out.println("[Delver 2D] tilt-shift left off: " + unable);
+            System.out.println("[Delver Diorama] tilt-shift left off: " + unable);
         } finally {
             // The game gets its drawing back as it expects to find it.
             gl.glBindTexture(GL20.GL_TEXTURE_2D, 0);

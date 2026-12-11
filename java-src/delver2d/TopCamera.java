@@ -106,7 +106,7 @@ final class TopCamera extends PerspectiveCamera {
         if (!lifted) return;
         dropLight();
         lightBroken = true;
-        System.out.println("[Delver 2D] the game did not draw in the order expected: no base light from now on");
+        System.out.println("[Delver Diorama] the game did not draw in the order expected: no base light from now on");
     }
 
     /** Run at the update the world is drawn with, and at the next one: the stretch in which the game picks what to draw. */
@@ -119,7 +119,7 @@ final class TopCamera extends PerspectiveCamera {
         try {
             r.run();
         } catch (Throwable error) {
-            System.out.println("[Delver 2D] camera: " + error);
+            System.out.println("[Delver Diorama] camera: " + error);
         }
     }
 

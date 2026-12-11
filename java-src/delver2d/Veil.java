@@ -241,7 +241,7 @@ final class Veil {
         } catch (Throwable wrong) {
             fixedForGood = true;
             fix();
-            System.out.println("[Delver 2D] pipes over the player's head stay in the picture: " + wrong);
+            System.out.println("[Delver Diorama] pipes over the player's head stay in the picture: " + wrong);
         }
     }
 
@@ -265,7 +265,7 @@ final class Veil {
         try {
             if (shape.failed && level != null && level == looseOf) rebuild();
         } catch (Throwable wrong) {
-            System.out.println("[Delver 2D] the level's shape was not built again: " + wrong);
+            System.out.println("[Delver Diorama] the level's shape was not built again: " + wrong);
         }
     }
 
@@ -455,6 +455,6 @@ final class Veil {
         broken = true;
         lids.clear();
         lowest = Float.NaN;
-        System.out.println("[Delver 2D] the game did not draw in the order expected: nothing is hidden from now on");
+        System.out.println("[Delver Diorama] the game did not draw in the order expected: nothing is hidden from now on");
     }
 }
