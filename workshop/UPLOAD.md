@@ -25,7 +25,8 @@ It builds the code and writes `dist\Delver2D`, a clean copy of `mod\Delver2D`.
 
 1. **Visibility: Hidden or Friends-only** at first, so you can test it before anyone else sees it.
 2. **Description**: paste `workshop\description.txt`.
-3. Add a few screenshots.
+3. **Change notes** (Change Notes tab > Edit): paste `workshop\changenotes.txt`. Rewrite that file for each update.
+4. Add the pictures in `workshop\screenshots`, and a few more of your own.
 
 ## Test it as a subscriber
 

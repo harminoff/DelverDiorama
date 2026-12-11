@@ -1,0 +1,5 @@
+First release.
+
+Delver seen from above, in 2.5D: walk along the screen, aim with a cursor, F6 for first person, F9 for tilt-shift, - and = to zoom.
+
+Needs a code mod loader in the game (the Delver HD app or the Doom Delver importer installs one).
