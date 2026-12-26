@@ -14,7 +14,8 @@
 # it is added to the item once, and kept when the screenshots are replaced.
 #
 # Steam must be running and signed in: Steam itself is who uploads, with the account signed in there. No name or
-# password is asked for. The uploader (tools\workshop\WorkshopUpload.java) uses the Steam library in the editor's
+# password is asked for. Nothing is uploaded while workshop\loader-id.txt is empty: the page would send players to a
+# loader that is not there. Its id is put in for {LOADER_ID} in both texts. The uploader (tools\workshop\WorkshopUpload.java) uses the Steam library in the editor's
 # own jar, and needs a JDK of version 22 or newer on the path (java and javac). See workshop\UPLOAD.md.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
@@ -35,6 +36,11 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $mod = Join-Path $root 'mod\DelverDiorama'
 if (-not $Folder) { $Folder = Join-Path $root 'dist\DelverDiorama' }
+. (Join-Path $PSScriptRoot 'loader-id.ps1')
+$loader = Get-LoaderId $root
+if (-not $loader -and -not $Check) {
+    throw "workshop\loader-id.txt is empty: put the Workshop id of Harminoff's Mod Loader in it first (upload the loader before this mod)"
+}
 if (-not $Notes) { $Notes = Join-Path $root 'workshop\changenotes.txt' }
 if (-not $Description) { $Description = Join-Path $root 'workshop\description.txt' }
 
@@ -47,6 +53,15 @@ if (-not $Check -and -not $NoPackage -and -not $PageOnly) { & (Join-Path $PSScri
 if (-not (Test-Path -LiteralPath $Folder)) { throw "$Folder is not there yet: run tools\package-workshop.ps1" }
 
 $work = Join-Path $root 'build\workshop'
+if ($loader) {
+    $filled = Join-Path $work 'page'
+    Copy-WithLoaderId $Notes (Join-Path $filled 'changenotes.txt') $loader
+    Copy-WithLoaderId $Description (Join-Path $filled 'description.txt') $loader
+    $Notes = Join-Path $filled 'changenotes.txt'
+    $Description = Join-Path $filled 'description.txt'
+} else {
+    "workshop\loader-id.txt is empty: this can be checked, but not uploaded yet"
+}
 $classes = Join-Path $work 'classes'
 $run = Join-Path $work 'run'
 foreach ($dir in $classes, $run, (Join-Path $work 'tmp')) { New-Item -ItemType Directory -Force $dir | Out-Null }

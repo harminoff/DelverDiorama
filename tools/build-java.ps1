@@ -2,8 +2,8 @@
 # class a code mod loader starts).
 #
 # Delver ships its own Java 8 with no compiler, so the classes are committed with the mod. The game runs them
-# only where a code mod loader is installed in delver.jar (the Delver HD app and the Doom Delver importer both
-# install one); otherwise the folder is ignored and the game plays as it always does.
+# only where a code mod loader is set up (Harminoff's Mod Loader, or an older one in delver.jar); otherwise the folder
+# is ignored and the game plays as it always does.
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Delver",
     [string]$ModName = "DelverDiorama"
