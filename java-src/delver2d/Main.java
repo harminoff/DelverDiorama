@@ -41,11 +41,12 @@ import java.lang.reflect.Field;
  *    wall tops, the dark over what is out of sight, and the player ({@link World}).
  *
  * F6 switches between this and the game's own first-person view at any time, and Q and E turn the view from
- * above a quarter round. It runs only where a code mod
- * loader is installed in delver.jar. If anything here fails a few times it switches itself off and the game
- * carries on in first person.
+ * above a quarter round. It runs only where a code mod loader is set up (Harminoff's Mod Loader, or an older one in
+ * delver.jar). If anything here fails a few times it switches itself off and the game carries on in first person.
  */
 public final class Main implements Runnable {
+    /** As the change notes of the Workshop item have it (workshop/changenotes.txt). */
+    static final String VERSION = "1.1";
     private static final String STARTED = "delver2d.started";
     static volatile Main instance;
 
@@ -59,7 +60,6 @@ public final class Main implements Runnable {
     final Pad pad = new Pad(controls, settings);
     final Hud hud = new Hud();
     final Feel feel = new Feel();
-    private boolean settingsRead;
     private Field sorterField, opaqueField, transparentField, poolField;
     private Pool<DDecal> pool;
     private int unanswered;
@@ -113,7 +113,7 @@ public final class Main implements Runnable {
         } catch (Throwable absent) {
             // The test tools are not part of the mod as players get it.
         }
-        System.out.println("[Delver Diorama] code started");
+        System.out.println("[Delver Diorama] " + VERSION + " code started");
     }
 
     /** False once it has given up. */
@@ -181,12 +181,12 @@ public final class Main implements Runnable {
         if (!inGame) {
             pad.rest();
             off(renderer, game);
+            // The buttons chosen for a controller count in the main menu's windows too.
+            if (Game.gamepadManager != null) settings.ready();
+            settings.tick(Gdx.graphics.getDeltaTime());
             return;
         }
-        if (!settingsRead) {
-            settingsRead = true;
-            settings.load();
-        }
+        settings.ready();
         settings.tick(Gdx.graphics.getDeltaTime());
         controls.pad = pad;
         controls.turnLeftKey = settings.turnLeftKey;
@@ -258,7 +258,7 @@ public final class Main implements Runnable {
 
         if (game != greeted) {
             greeted = game;
-            if (pad.active) Game.ShowMessage("Delver Diorama: " + Pad.name(settings.padViewButton) + " first person, up and down on the D-pad zoom", 5f);
+            if (pad.active) Game.ShowMessage("Delver Diorama" + pad.hint(), 7f);
             else Game.ShowMessage("Delver Diorama: " + Input.Keys.toString(settings.toggleKey()) + " first person, "
                     + Input.Keys.toString(settings.zoomOutKey) + " and " + Input.Keys.toString(settings.zoomInKey) + " zoom" + controls.turnHint(), 7f);
         }
@@ -342,7 +342,7 @@ public final class Main implements Runnable {
 
     /** Back to the game as it is without this mod. */
     private void off(GlRenderer renderer, Game game) {
-        settings.saveNow();
+        if (on) settings.saveNow();
         late();
         veil.rest();
         showBar(renderer);
