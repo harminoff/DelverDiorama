@@ -4,8 +4,28 @@ A code mod for [Delver](https://store.steampowered.com/app/249630/Delver/) (v1.0
 roguelike in 2.5D: the same game, seen from above and from one corner, as in an isometric game, with the roof cut
 away, walked with the keys along the screen and aimed with a cursor.
 
-It changes none of the game's files or saves and writes one small settings file of its own. It needs a code mod loader in `delver.jar` (the Delver HD app and the Doom Delver
-importer each install one); without one the game ignores the mod's code and plays in first person as always.
+It changes none of the game's files or saves and writes one small settings file of its own. It needs Harminoff's Mod
+Loader; without a code mod loader the game ignores the mod's code and plays in first person as always.
+
+## Setting up
+
+Once, for all of Harminoff's mods. Anybody whose game already runs them (with the loader the Delver HD app, the Doom
+Delver importer or the Multiplayer setup put in `delver.jar`) need do nothing.
+
+1. Subscribe to the mod and to Harminoff's Mod Loader (Workshop item `{LOADER_ID}`: the number is in
+   `workshop\loader-id.txt`) and let Steam download them.
+2. On Windows: in Steam, right-click Delver > Manage > Browse local files, click `steamapps` in the address bar, open
+   `workshop > content > 249630 > {LOADER_ID}` and double-click `Install.cmd`.
+3. Press Play in Steam.
+
+On a Steam Deck, for step 2: in Delver's Properties > Compatibility, force the current stable Proton. Then, in Desktop
+Mode, paste in Konsole:
+
+```
+bash ~/.local/share/Steam/steamapps/workshop/content/249630/{LOADER_ID}/install.sh
+```
+
+It is made to run there through Proton, but has not been tried on a Deck yet.
 
 ## Playing
 
@@ -30,8 +50,9 @@ Everything else (attack, inventory, hotbar, map, menus) is the game's own.
 
 ### With a controller
 
-Pick it up and play; touch the mouse or a key to go back. The buttons are the game's own, as set in its options
-(those below are its usual ones for an Xbox controller), and the ones it leaves without a use do the rest:
+The game can be played with one alone, from the main menu on; only its list of mods needs the mouse. Pick it up and
+play; touch the mouse or a key to go back. The buttons are the game's own, as set in its options (those below are its
+usual ones for an Xbox controller), and the ones it leaves without a use do the rest:
 
 | | |
 |---|---|
@@ -41,12 +62,12 @@ Pick it up and play; touch the mouse or a key to go back. The buttons are the ga
 | Left trigger | drop what you hold |
 | A | use what you stand next to |
 | X, Y, LB and RB, Start | inventory, map, hotbar, pause. In the inventory the left stick moves the pointer and A takes hold |
-| B | back, in menus |
+| B | jump; back, in menus. The game can jump but has no button for it, and forgets one set in its options when it is next started |
 | Back | top-down / first person |
 | D-pad up and down | zoom in / out |
 | D-pad left and right | turn the view a quarter round (not beside Doom Delver, which saves and loads with them) |
 | Right stick pressed | tilt-shift |
-| Beside Doom Delver | B its menu, D-pad left saves, D-pad right held loads, D-pad up and down zoom its map while that is open |
+| Beside Doom Delver | B its menu, left stick pressed jumps, D-pad left saves, D-pad right held loads, D-pad up and down zoom its map while that is open |
 
 A controller switched on after the game was started is found when you next pause; it can take some ten seconds.
 
@@ -79,7 +100,7 @@ It is the only file the mod writes. Edit it with the game closed; delete it to g
 |---|---|
 | `toggleKey`, `tiltShiftKey`, `zoomOutKey`, `zoomInKey` | the four keys, by name (`F6`, `Tab`, `-`, ...) |
 | `turnLeftKey`, `turnRightKey` | the keys that turn the view, by name (`Q`, `E`), or `None`. A key the game has for something else is the mod's while the view from above is on, and that action moves to the first of F, G, R, X, C, V, Z, T that nothing has |
-| `padViewButton`, `padTiltShiftButton`, `padMenuButton` | the controller's buttons for the view, the tilt-shift and going back, by the numbers the game's options show; -1 for none. One you give to something in the game's options keeps to that |
+| `padViewButton`, `padTiltShiftButton`, `padMenuButton`, `padJumpButton` | the controller's buttons for the view, the tilt-shift, going back and jumping, by the numbers the game's options show; -1 for none. One you give to something in the game's options keeps to that |
 | `tiltShift`, `zoom` | the tilt-shift and zoom you last used (kept for you) |
 | `baseLight` | light on unlit places: 0 as dark as the game, 1 usual, up to 2 |
 | `autoAim` | with nothing under the cursor, aim at the nearest monster ahead |

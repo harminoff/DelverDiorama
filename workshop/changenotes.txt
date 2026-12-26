@@ -1,5 +1,8 @@
-First release.
+[b]1.1[/b] (26 December 2026)
 
-Delver seen from above, in 2.5D: walk along the screen, aim with a cursor, F6 for first person, F9 for tilt-shift, - and = to zoom.
-
-Needs a code mod loader in the game (the Delver HD app or the Doom Delver importer installs one).
+[list]
+[*]New way to set up: Harminoff's Mod Loader, once for all my mods, with no other app. If the mod already works in your game, you need do nothing.
+[*]With a controller, B jumps, so you can get up a ledge without the keyboard. Beside Doom Delver, where B is its menu, press the left stick. A new line in save/delver2d.txt, padJumpButton, gives it another button; your other settings are kept.
+[*]B goes back in the windows of the main menu too, from the start.
+[*]A game begun with a controller tells you the controller's buttons, not the keys, in lines that fit a small screen.
+[/list]
