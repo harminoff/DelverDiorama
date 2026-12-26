@@ -10,7 +10,8 @@ Loader; without a code mod loader the game ignores the mod's code and plays in f
 ## Setting up
 
 Once, for all of Harminoff's mods. Anybody whose game already runs them (with the loader the Delver HD app, the Doom
-Delver importer or the Multiplayer setup put in `delver.jar`) need do nothing.
+Delver importer or the Multiplayer setup put in `delver.jar`) need do nothing for this mod to run. Its settings window
+comes with Harminoff's Mod Loader, so they subscribe to that as well to have it.
 
 1. Subscribe to the mod and to Harminoff's Mod Loader (Workshop item `{LOADER_ID}`: the number is in
    `workshop\loader-id.txt`) and let Steam download them.
@@ -26,6 +27,8 @@ bash ~/.local/share/Steam/steamapps/workshop/content/249630/{LOADER_ID}/install.
 ```
 
 It is made to run there through Proton, but has not been tried on a Deck yet.
+
+An old launch line of Delver's that names one of Harminoff's mods has to be taken out before unsubscribing from that mod.
 
 ## Playing
 
@@ -43,7 +46,7 @@ It is made to run there through Proton, but has not been tried on a Deck yet.
 Q and E are the game's own keys to drop and to use. While the view from above is on they turn the view, and the
 game's two actions move to keys nobody has: with the game's usual keys **F is use and G is drop**. The mod says
 which keys as a game starts, and the game's own lines (`F: OPEN`) name the new one. In first person the game's
-keys are as they always were. To keep E and Q for the game, give the turning other keys in the settings file,
+keys are as they always were. To keep E and Q for the game, give the turning other keys in the settings,
 or none.
 
 Everything else (attack, inventory, hotbar, map, menus) is the game's own.
@@ -93,8 +96,15 @@ same window in it while it stands before you or beside you.
 
 ## Settings
 
-The first time it runs the mod writes `save/delver2d.txt` in the game's folder, with everything at its default.
-It is the only file the mod writes. Edit it with the game closed; delete it to get the defaults back.
+On the main menu, **Mod Tools > Diorama settings**, with the mouse, the keys or a controller. Every setting is there, on five
+pages: the picture, walls and ground, fighting and marks, keys, controller. Each change counts at once. To change a key,
+choose it and press the new one, or pick it from the list; if another of the mod's keys has that one, the two swap. Buttons
+are picked from a list, and pressing one says which it is. **Defaults** puts everything back.
+
+The Mod Tools button comes with Harminoff's Mod Loader. Without that item the mod plays the same and has no window.
+
+The settings are kept in `save/delver2d.txt` in the game's folder, the only file the mod writes. Nobody needs to open it.
+These are its lines:
 
 | | |
 |---|---|
@@ -256,6 +266,8 @@ game's own drawing for as long and drawn here in the same window, in the light o
 - **Hud** draws the cursor and the on-screen aids over the game's own interface. Where it draws the player's health
   bar, the pictures of the game's own are swapped for empty ones while the game draws its interface. **Settings** reads and writes
   the settings file.
+- **SettingsWindow** is the window in Mod Tools, named by `mod\DelverDiorama\tools\modtools.json`. It is the only class that
+  names Mod Tools' classes, and only Mod Tools makes one, so the mod runs without them.
 
 `Dev.java` is a small local test server (127.0.0.1 only). It starts only when the environment variable
 `DELVER2D_DEV=1` is set, which `tools/devgame.ps1` does, and `tools/package-workshop.ps1` leaves it out of the
@@ -272,6 +284,10 @@ Needs a JDK (9 or newer) on the path and Delver installed.
 compiles `java-src\` to Java 8 classes in `mod\DelverDiorama\java\`. To play it, link or copy `mod\DelverDiorama` into
 `<Delver>\mods\` and switch it on in Manage Mods.
 
+`lib\modtools.jar` holds the classes of Mod Tools, to compile against only: the loader's Workshop item brings them, and the
+package script refuses to ship them. A newer one is made in the loader's repository with
+`tools\build.ps1 -ApiTo "<this repository>\lib\modtools.jar"`.
+
 `tools\devgame.ps1 -Dir <folder> -Setup` makes a private copy of the game for testing without touching the
 installed game or its saves. `tools\package-workshop.ps1` and `workshop\UPLOAD.md` are for the Steam Workshop.
 
@@ -281,7 +297,7 @@ installed game or its saves. `tools\package-workshop.ps1` and `workshop\UPLOAD.m
   kind may have its buttons and sticks mixed up until they are set in the game's options.
 - A sprite that reaches more than a third of a tile into a place not yet seen is painted out there.
 - Tiles at the very edge of the screen do not fall or drop in, they only go or appear: there is no picture of what is off the screen to move.
-- The walls on the camera's side hide the floor behind them, a tile deep or more, and what lies on it, except in the windows about you and about the monsters you can see. `standingWalls = false` lays them flat, and they hide nothing.
+- The walls on the camera's side hide the floor behind them, a tile deep or more, and what lies on it, except in the windows about you and about the monsters you can see. Switching off See-through walls (`standingWalls`) lays them flat, and they hide nothing.
 - Under a bridge the whole level above turns to glass. The bridge does not: it stays wood, with a window round you.
 - Land above the cut is glass only where the player can walk to it from where they stand, within fourteen tiles, through places they know (down any drop, up a jump, up ladders, over bridges). The rest is drawn as rock and what stands on it is hidden. A lift or a teleporter does not count as a way up.
 - Monsters that never move (traps, slimers) are not auto-aimed at and get no health bar until they notice you.
@@ -293,5 +309,5 @@ installed game or its saves. `tools\package-workshop.ps1` and `workshop\UPLOAD.m
   yet tried from a real Workshop subscription.
 - Tested with Doom Delver and Delver HD together, with Doom's first maps imported: the gallery, the status bar,
   the automap, guns, the dagger, saving and loading. Doom Delver saves with F6 and loads with F9, so while its
-  code runs this mod's F6 and F9 are F7 and F11; keys changed in the settings file stay as they were set. While
+  code runs this mod's F6 and F9 are F7 and F11; keys changed in the settings stay as they were set. While
   its automap is open this mod draws no marks, and - and = zoom only the map. No map has been played through.

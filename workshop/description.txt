@@ -18,7 +18,7 @@ On Steam Deck: it is made to run there through Proton, but has not been tried on
 [list]
 [*]Your walking keys move you up, down, left and right on the screen.
 [*]The mouse moves a cursor. You face it, attack towards it and shoot at it. It turns red on a monster, and gets a yellow square on a thing to pick up and a green diamond on a thing to use.
-[*][b]Q[/b] and [b]E[/b] turn the view a quarter round, to see a place from its other sides. They are the game's keys to drop and to use, so in this view [b]F[/b] is use and [b]G[/b] is drop (the mod tells you as a game starts, and you can name other keys in its settings file).
+[*][b]Q[/b] and [b]E[/b] turn the view a quarter round, to see a place from its other sides. They are the game's keys to drop and to use, so in this view [b]F[/b] is use and [b]G[/b] is drop (the mod tells you as a game starts, and you can choose other keys in its settings).
 [*]Attack, inventory, hotbar, map and everything else are the keys and buttons you already have.
 [*]Use works on what the cursor is on, or on whatever you are standing next to: doors, stairs, levers, things on the floor.
 [*]Ladders: walk into one to climb it, walk away from it to go down. A line under you says so when you stand by one, and a ladder is shown whole, on up past where the walls are cut off, so you see it is a way up.
@@ -48,11 +48,13 @@ On Steam Deck: it is made to run there through Proton, but has not been tried on
 [/list]
 
 [h2]Settings[/h2]
-The first time it runs, the mod writes one small text file, [b]save/delver2d.txt[/b] in the game's folder. It is the only file the mod writes. Open it in Notepad with the game closed to change the keys and controller buttons, the brightness of unlit places, auto-aim, hiding of unseen monsters, the block-by-block building, the clearing of what hangs overhead, seeing through walls, and each of the on-screen aids. The tilt-shift and zoom you last used are kept there too. Delete the file to get the defaults back.
+On the main menu, press [b]Mod Tools[/b], then [b]Diorama settings[/b], with the mouse, the keys or a controller. All of it is there: the keys and controller buttons, zoom, brightness of unlit places, auto-aim, hiding of unseen monsters, the block-by-block building, seeing through walls and each of the on-screen aids. Changes count at once, and one button puts everything back as it was.
+
+The Mod Tools button comes with Harminoff's Mod Loader: if you do not see it, subscribe to that.
 
 [h2]Good to know[/h2]
 [list]
-[*]This mod changes none of the game's files and writes only its own settings file. Your saves are ordinary Delver saves. Switch the mod off and you are back in first person.
+[*]This mod changes none of the game's files and writes only its own settings file. Your saves are ordinary Delver saves. Switch the mod off, or unsubscribe, and you are back in first person. If Delver has an old launch line that names one of my mods, take that line out before you unsubscribe from that mod.
 [*]What you see from above is marked on the game's own map, so the map can fill in a little more than it would in first person.
 [*]Monsters you cannot see from where you stand are not shown. With nothing under the cursor, you aim at the nearest monster in the way you face, whatever its height; four corners mark what will be hit.
 [*]Can be played with a controller alone, from the main menu on: left stick walks, right stick aims, right trigger attacks the marked monster, Back switches to first person, B jumps, up and down on the D-pad zoom, left and right on it turn the view. The rest is as set in the game's options. One switched on after the game was started is found when you next pause; give it ten seconds.
