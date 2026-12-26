@@ -4,14 +4,17 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.files.FileHandle;
 import com.interrupt.dungeoneer.game.Game;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * The player's choices, kept in one small text file beside the game's own options (save/delver2d.txt): the
  * only file this mod ever writes. It is written once with everything at its default so that it can be found
- * and edited, and again when the tilt-shift or the zoom is changed in the game. A line the mod cannot read is
- * skipped and the default stands.
+ * and edited, and again when something is changed in the game: the tilt-shift and the zoom in play, all of it in
+ * the window it has in Mod Tools ({@link SettingsWindow}). A line the mod cannot read is skipped and the default
+ * stands.
  */
 final class Settings {
     private static final String FILE = "save/delver2d.txt";
@@ -21,7 +24,7 @@ final class Settings {
     /** The keys that turn the view a quarter round, to the left and to the right. */
     int turnLeftKey = Input.Keys.Q, turnRightKey = Input.Keys.E;
     /** Buttons of a controller, as the game's own options number them; less than 0 for none. */
-    int padViewButton = 6, padTiltShiftButton = 9, padMenuButton = 1;
+    int padViewButton = 6, padTiltShiftButton = 9, padMenuButton = 1, padJumpButton = 1;
     float zoom = 11f;
     /** 0 is the game's own darkness, 1 this mod's usual lift, 2 the most. */
     float baseLight = 1f;
@@ -36,7 +39,7 @@ final class Settings {
     /** How far the picture goes towards the cursor, and how much a blow throws it: 0 not at all, 1 usual, 2 the most. */
     float lookAhead = 1f, screenShake = 1f;
 
-    private boolean dirty;
+    private boolean dirty, read;
     private float sinceChange;
 
     /** The key in use now: Doom Delver saves with F6 and loads with F9, so beside it F6 here is F7 and F9 is F11. */
@@ -48,7 +51,14 @@ final class Settings {
         return tiltShiftKey == Input.Keys.F9 && Doom.here() ? Input.Keys.F11 : tiltShiftKey;
     }
 
-    void load() {
+    /** Reads the file, the first time it is asked. */
+    void ready() {
+        if (read) return;
+        read = true;
+        load();
+    }
+
+    private void load() {
         try {
             FileHandle file = Game.getFile(FILE);
             if (!file.exists()) {
@@ -71,6 +81,7 @@ final class Settings {
             padViewButton = (int) number(read.get("padviewbutton"), padViewButton, -1f, 40f);
             padTiltShiftButton = (int) number(read.get("padtiltshiftbutton"), padTiltShiftButton, -1f, 40f);
             padMenuButton = (int) number(read.get("padmenubutton"), padMenuButton, -1f, 40f);
+            padJumpButton = (int) number(read.get("padjumpbutton"), padJumpButton, -1f, 40f);
             zoom = number(read.get("zoom"), zoom, 7f, 22f);
             baseLight = number(read.get("baselight"), baseLight, 0f, 2f);
             autoAim = flag(read.get("autoaim"), autoAim);
@@ -96,16 +107,30 @@ final class Settings {
             // A file from an older version of the mod has not got every line, or has lines for the views and
             // the lens there were once a choice of, or for how high the near walls were once cut down to: it is
             // written out whole.
-            if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || read.containsKey("nearwalls") || !read.containsKey("standingwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || !read.containsKey("turnleftkey") || read.containsKey("viewkey") || read.containsKey("view") || read.containsKey("seethroughwalls")) write(file);
+            if (!read.containsKey("tiltshift") || !read.containsKey("keepbehind") || read.containsKey("nearwalls") || !read.containsKey("standingwalls") || !read.containsKey("hitflash") || !read.containsKey("playerbar") || !read.containsKey("figurelight") || !read.containsKey("padviewbutton") || !read.containsKey("padjumpbutton") || !read.containsKey("turnleftkey") || read.containsKey("viewkey") || read.containsKey("view") || read.containsKey("seethroughwalls")) write(file);
         } catch (Throwable unreadable) {
             System.out.println("[Delver Diorama] settings not read, defaults used: " + unreadable);
         }
     }
 
-    /** The tilt-shift or the zoom was changed in the game: written out once things have been still for a moment. */
+    /** Something was changed in the game: written out once things have been still for a moment. */
     void changed() {
         dirty = true;
         sinceChange = 0f;
+    }
+
+    /** Everything as it is when the mod is new. */
+    void defaults() {
+        Settings fresh = new Settings();
+        try {
+            for (Field field : Settings.class.getDeclaredFields()) {
+                int kind = field.getModifiers();
+                if (!Modifier.isPrivate(kind) && !Modifier.isStatic(kind)) field.set(this, field.get(fresh));
+            }
+        } catch (IllegalAccessException never) {
+            throw new IllegalStateException(never);
+        }
+        changed();
     }
 
     void tick(float dt) {
@@ -126,7 +151,7 @@ final class Settings {
 
     private void write(FileHandle file) {
         StringBuilder s = new StringBuilder();
-        s.append("# Delver Diorama settings. Edit with the game closed. Delete this file to get the defaults back.\n");
+        s.append("# Delver Diorama settings. They are changed inside the game: Mod Tools, on the main menu. This file can be edited too, with the game closed. Delete this file to get the defaults back.\n");
         s.append("# Keys are named as on the keyboard: F1 to F12, A to Z, 0 to 9, - and =, Tab, Home, End, Insert, ...\n");
         s.append("toggleKey = ").append(Input.Keys.toString(toggleKey)).append("\n");
         s.append("zoomOutKey = ").append(Input.Keys.toString(zoomOutKey)).append("\n");
@@ -135,10 +160,11 @@ final class Settings {
         s.append("# Turn the view a quarter round. A key the game has for something of its own (as it has Q to drop and E to use) is this mod's while the view from above is on, and the game's action moves to a key nobody has: the mod says which as a game starts. To keep the game's keys as they are, name other keys here, or None\n");
         s.append("turnLeftKey = ").append(name(turnLeftKey)).append("\n");
         s.append("turnRightKey = ").append(name(turnRightKey)).append("\n");
-        s.append("# Buttons of a controller, by the numbers the game's gamepad options show, or -1 for none: the view, tilt-shift, and back in menus (in play, Doom Delver's menu)\n");
+        s.append("# Buttons of a controller, by the numbers the game's gamepad options show, or -1 for none: the view, tilt-shift, back in menus (in play, Doom Delver's menu), and jumping (1 is the left stick pressed beside Doom Delver)\n");
         s.append("padViewButton = ").append(padViewButton).append("\n");
         s.append("padTiltShiftButton = ").append(padTiltShiftButton).append("\n");
         s.append("padMenuButton = ").append(padMenuButton).append("\n");
+        s.append("padJumpButton = ").append(padJumpButton).append("\n");
         s.append("# How many tiles fit up the screen, 7 to 22\n");
         s.append("zoom = ").append(Math.round(zoom * 10f) / 10f).append("\n");
         s.append("# Light on unlit places: 0 none (as dark as the game), 1 usual, up to 2\n");
@@ -195,7 +221,7 @@ final class Settings {
         return name != null && name.equalsIgnoreCase("none") ? 0 : key(name, fallback);
     }
 
-    private static int key(String name, int fallback) {
+    static int key(String name, int fallback) {
         if (name == null || name.isEmpty()) return fallback;
         for (int code = 0; code < 256; code++) {
             String known = Input.Keys.toString(code);

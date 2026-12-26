@@ -245,7 +245,8 @@ final class Controls implements InputProcessor {
         return asked;
     }
 
-    private static boolean walks(int code) {
+    /** Whether the game walks or turns the player with the key. */
+    static boolean walks(int code) {
         for (Actions.Action action : WALK) {
             Integer key = Actions.keyBindings.get(action);
             if (key != null && key == code) return true;

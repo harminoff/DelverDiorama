@@ -1,0 +1,10 @@
+{
+  "tools": [
+    {
+      "name": "Diorama settings",
+      "about": "The view from above: its picture, its marks, its keys and its controller buttons.",
+      "window": "delver2d.SettingsWindow",
+      "order": 10
+    }
+  ]
+}

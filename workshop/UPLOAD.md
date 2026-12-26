@@ -11,8 +11,8 @@ account signed in there.
 .\tools\upload-workshop.ps1 -Check
 ```
 
-uploads nothing: it says what would be sent and, once the item exists, what Steam has for it now and whether it
-is yours.
+uploads nothing, and needs no loader's id: it says what would be sent and, once the item exists, what Steam has
+for it now and whether it is yours.
 
 ```powershell
 .\tools\upload-workshop.ps1 -Create -Screenshots
@@ -41,6 +41,12 @@ A YouTube video goes on the page from `workshop\video.txt`, which holds its id (
 `shorts/` in its address). It is added once, by any upload or `-PageOnly`, and kept when the screenshots are
 replaced.
 
+The page tells players to set up Harminoff's Mod Loader. Its Workshop id is kept in one place,
+`workshop\loader-id.txt`, and put in for `{LOADER_ID}` in the description and the change notes as they are packaged
+(`dist\page`). While that file is empty nothing is uploaded. The loader is to be a required item of this one on Steam
+too: Delver's own Steam library cannot set that, so it is done with the loader repository's
+`tools\workshop\SetRequired`, or by hand on the item's page (Add/Remove Required Items).
+
 It needs a JDK of version 22 or newer on the path (`java` and `javac`).
 
 The rest of this page is the same by hand.
@@ -51,7 +57,8 @@ The rest of this page is the same by hand.
 .\tools\package-workshop.ps1
 ```
 
-It builds the code and writes `dist\DelverDiorama`, a clean copy of `mod\DelverDiorama`.
+It builds the code and writes `dist\DelverDiorama`, a clean copy of `mod\DelverDiorama`, and `dist\page`, the description and
+the change notes with the loader's id filled in (not while `workshop\loader-id.txt` is empty).
 
 ## First upload
 
@@ -67,15 +74,15 @@ It builds the code and writes `dist\DelverDiorama`, a clean copy of `mod\DelverD
 ## On the item's Steam page
 
 1. **Visibility: Hidden or Friends-only** at first, so you can test it before anyone else sees it.
-2. **Description**: paste `workshop\description.txt`.
-3. **Change notes** (Change Notes tab > Edit): paste `workshop\changenotes.txt`. Rewrite that file for each update.
+2. **Description**: paste `dist\page\description.txt`.
+3. **Change notes** (Change Notes tab > Edit): paste `dist\page\changenotes.txt`. Rewrite `workshop\changenotes.txt` for each update.
 4. Add the pictures in `workshop\screenshots`, and a few more of your own.
 
 ## Test it as a subscriber
 
 1. Move your own copy out of the way (rename or remove `<Delver>\mods\DelverDiorama`), so the game only sees the
    Workshop copy.
-2. Subscribe to your own item, start Delver (with a code mod loader installed), check the mod is on in
+2. Subscribe to your own item, start Delver (with the loader set up), check the mod is on in
    **Manage Mods**, and continue or start a game. The view should be from above, and the message
    "Delver Diorama: F6 for first person, - and = to zoom" should show.
 

@@ -56,6 +56,8 @@ final class Pad extends ControllerAdapter {
     volatile Ois found;
     private Integer promptKey;
     private String promptName;
+    /** The button pressed last, by its number, or -1: for whoever chooses one by pressing it. */
+    int last = -1;
     /** For the dev tools: how long the last look for a controller took, in milliseconds. */
     volatile float searchCost;
 
@@ -77,8 +79,7 @@ final class Pad extends ControllerAdapter {
         try {
             boolean playing = Controls.playing(game);
             find(game);
-            // After the game's own, so that what it has made of a button is known here.
-            if (Game.gamepadManager != null && !Controllers.getListeners().contains(this, true)) Controllers.addListener(this);
+            listen();
             ControllerState state = state();
             if (state == null) {
                 keyPrompt();
@@ -112,11 +113,26 @@ final class Pad extends ControllerAdapter {
         }
     }
 
-    /** Out of a game: what was changed is put back. */
+    /**
+     * Out of a game: what was changed is put back. The buttons are listened to from the main menu on, so that B goes
+     * back in its windows too, and whoever begins a game with a controller is told of its buttons and not of keys.
+     */
     void rest() {
         prompt(false);
         cross = PovDirection.center;
         loadHeld = 0f;
+        if (failed) return;
+        try {
+            listen();
+        } catch (Throwable problem) {
+            failed = true;
+            System.out.println("[Delver Diorama] no controller from now on: " + problem);
+        }
+    }
+
+    /** After the game's own reader, so that what it has made of a button is known here. */
+    private void listen() {
+        if (Game.gamepadManager != null && !Controllers.getListeners().contains(this, true)) Controllers.addListener(this);
     }
 
     /** The game walks and turns the player by these, as in first person. It works them out anew each frame. */
@@ -184,6 +200,7 @@ final class Pad extends ControllerAdapter {
     @Override
     public boolean buttonDown(Controller controller, int button) {
         active = true;
+        last = button;
         attack();
         Game game = Game.instance;
         ControllerState state = state();
@@ -192,9 +209,15 @@ final class Pad extends ControllerAdapter {
         boolean free = inGame(game) && Controls.playing(game) && over == null && !pointing(game);
         if (button == menuButton() && !taken(button)) {
             // In a menu the button that goes back, which the game knows of but never asks for.
-            if (!free) state.menuButtonEvents.add(ControllerState.MenuButtons.CANCEL);
-            else if (Doom.here()) Doom.menu();
+            // Not on the main menu itself: there the game takes it to mean that the save chosen is to be erased.
+            if (!free) {
+                if (over != null || inGame(game)) state.menuButtonEvents.add(ControllerState.MenuButtons.CANCEL);
+            } else if (Doom.here()) {
+                Doom.menu();
+            }
         }
+        // The game can jump, but has no button for it, and forgets one given in its options when it is next started.
+        if (free && button == jumpButton() && !taken(button) && jumps()) state.buttonEvents.add(Actions.Action.JUMP);
         if (free && button == settings.padViewButton && !taken(button)) viewPressed = true;
         if (free && button == tiltButton() && !taken(button)) tiltPressed = true;
         // Going back from the choice of a new level would lose the point there is to give: that is not offered.
@@ -241,12 +264,17 @@ final class Pad extends ControllerAdapter {
 
     /** Whether the player has given the button to something in the game's options. */
     private static boolean taken(int button) {
+        return use(button) != null;
+    }
+
+    /** What the player has the button for in the game's options, or null. */
+    static Actions.Action use(int button) {
         for (Map.Entry<Actions.Action, GamepadBinding> one : Actions.gamepadBindings.entrySet()) {
             if (one.getKey() == Actions.Action.MENU_CANCEL || one.getKey() == Actions.Action.MENU_SELECT) continue;
             GamepadBinding b = one.getValue();
-            if (b != null && b.type == GamepadBinding.GamepadInputType.BUTTON && b.number == button) return true;
+            if (b != null && b.type == GamepadBinding.GamepadInputType.BUTTON && b.number == button) return one.getKey();
         }
-        return false;
+        return null;
     }
 
     /** How long the cross is held to the right to load: what has been done since the last save goes with it. */
@@ -373,11 +401,35 @@ final class Pad extends ControllerAdapter {
     }
 
     /** The usual ones are the same buttons on such a controller. */
-    private int menuButton() {
+    int menuButton() {
         return settings.padMenuButton == 1 && sony() ? 2 : settings.padMenuButton;
     }
 
-    private int tiltButton() {
+    /** The one that goes back in menus, which has nothing to do in play, but for Doom Delver's menu: beside that, the left stick pressed. */
+    int jumpButton() {
+        if (settings.padJumpButton != 1) return settings.padJumpButton;
+        return Doom.here() ? sony() ? 10 : 8 : sony() ? 2 : 1;
+    }
+
+    /** Whether there is jumping in this game: a mod can be without. */
+    private static boolean jumps() {
+        return Game.gameData != null && Game.gameData.playerJumpEnabled;
+    }
+
+    /**
+     * What the player is told of the controller as a game starts, after the mod's name. In short lines: the game writes
+     * each on one line however long it is, and off the edge of a small screen such as the Steam Deck's.
+     */
+    String hint() {
+        StringBuilder s = new StringBuilder();
+        if (settings.padViewButton >= 0) s.append(": ").append(name(settings.padViewButton)).append(" for first person");
+        s.append("\nD-pad: up and down zoom").append(Doom.here() ? "" : ", left and right turn");
+        int jump = jumpButton();
+        if (jump >= 0 && !taken(jump) && jumps()) s.append("\n").append(name(jump)).append(" jumps");
+        return s.toString();
+    }
+
+    int tiltButton() {
         return settings.padTiltShiftButton == 9 && sony() ? 11 : settings.padTiltShiftButton;
     }
 

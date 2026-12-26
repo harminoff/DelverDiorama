@@ -1,5 +1,9 @@
-First release.
+[b]1.1[/b] (26 December 2026)
 
-Delver seen from above, in 2.5D: walk along the screen, aim with a cursor, F6 for first person, F9 for tilt-shift, - and = to zoom.
-
-Needs a code mod loader in the game (the Delver HD app or the Doom Delver importer installs one).
+[list]
+[*]New way to set up: Harminoff's Mod Loader, once for all my mods, with no other app. If the mod already works in your game, it goes on working as it is.
+[*]The settings have a window in the game: Mod Tools on the main menu, then Diorama settings. The keys and controller buttons are there too, and it works with the mouse, the keys or a controller. It comes with Harminoff's Mod Loader, so subscribe to that to have it, also if the mod already works. Your settings are kept.
+[*]With a controller, B jumps, so you can get up a ledge without the keyboard. Beside Doom Delver, where B is its menu, press the left stick. You can choose another button in the settings.
+[*]B goes back in the windows of the main menu too, from the start.
+[*]A game begun with a controller tells you the controller's buttons, not the keys, in lines that fit a small screen.
+[/list]

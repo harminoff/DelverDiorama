@@ -200,6 +200,12 @@ final class Dev {
             }
             return s.append('}').toString();
         }
+        if (path.equals("/window")) {
+            Gdx.graphics.setWindowedMode((int) number(ask, "w", 1280f), (int) number(ask, "h", 720f));
+            return "{\"window\":true}";
+        }
+        // In the main menu too: its windows are gone through with a controller as well.
+        if (path.equals("/pad")) return pad(m, game, ask);
         if (!playing) return "{\"error\":\"not in a game\"}";
         final Player p = game.player;
 
@@ -255,10 +261,6 @@ final class Dev {
             if (game.level.down == null) return "{\"error\":\"no way down\"}";
             game.level.down.changeLevel(game.level);
             return "{\"descending\":true}";
-        }
-        if (path.equals("/window")) {
-            Gdx.graphics.setWindowedMode((int) number(ask, "w", 1280f), (int) number(ask, "h", 720f));
-            return "{\"window\":true}";
         }
         if (path.equals("/crisp")) {
             // /crisp?on=false: the level's textures are read as they are again, to compare with the crisp read.
@@ -637,7 +639,6 @@ final class Dev {
             });
             return "{\"key\":" + code + ",\"line\":" + line(m, game, ask) + "}";
         }
-        if (path.equals("/pad")) return pad(m, game, ask);
         if (path.equals("/tp")) {
             p.x = number(ask, "x", p.x);
             p.y = number(ask, "y", p.y);
