@@ -182,7 +182,10 @@ public final class Main implements Runnable {
             pad.rest();
             off(renderer, game);
             // The buttons chosen for a controller count in the main menu's windows too.
-            if (Game.gamepadManager != null) settings.ready();
+            if (Game.gamepadManager != null) {
+                settings.ready();
+                tools();
+            }
             settings.tick(Gdx.graphics.getDeltaTime());
             return;
         }
@@ -197,11 +200,13 @@ public final class Main implements Runnable {
         ownKeys[3] = settings.zoomInKey;
         controls.ownKeys = ownKeys;
         pad.frame(game, Math.min(Gdx.graphics.getDeltaTime(), 0.1f));
-        if (Gdx.input.isKeyJustPressed(settings.toggleKey()) || pad.viewTaken()) {
+        // A key pressed in the settings' window is one being chosen.
+        boolean keys = Gdx.graphics.getFrameId() - windowFrame > 1;
+        if (keys && Gdx.input.isKeyJustPressed(settings.toggleKey()) || pad.viewTaken()) {
             wanted = !wanted;
             Game.ShowMessage(wanted ? "Top-down view" : "First-person view", 2f);
         }
-        if ((Gdx.input.isKeyJustPressed(settings.tiltShiftKey()) || pad.tiltTaken()) && wanted && top != null) {
+        if ((keys && Gdx.input.isKeyJustPressed(settings.tiltShiftKey()) || pad.tiltTaken()) && wanted && top != null) {
             settings.tiltShift = !settings.tiltShift;
             settings.changed();
             Game.ShowMessage(settings.tiltShift ? "Tilt-shift on" : "Tilt-shift off", 2f);
@@ -313,6 +318,26 @@ public final class Main implements Runnable {
                 cursor.toFront();
             }
             cursor.setVisible(playing && controls.steering());
+        }
+    }
+
+    /** The zoom was changed other than by zooming: the camera takes it up. */
+    void zoomChanged() {
+        settled = null;
+    }
+
+    /** The last frame the settings' window was open in. */
+    long windowFrame = -2;
+    private boolean toolsLooked;
+
+    /** Says in the log, once, if there is no Mod Tools to open the settings' window from. Nothing else here knows of it. */
+    private void tools() {
+        if (toolsLooked) return;
+        toolsLooked = true;
+        try {
+            Class.forName("harminoff.modtools.ModTools", false, Main.class.getClassLoader());
+        } catch (Throwable absent) {
+            System.out.println("[Delver Diorama] Harminoff's Mod Loader is not among the mods that are on, so there is no window for the settings: they are in save/delver2d.txt");
         }
     }
 

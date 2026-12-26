@@ -4,14 +4,17 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.files.FileHandle;
 import com.interrupt.dungeoneer.game.Game;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * The player's choices, kept in one small text file beside the game's own options (save/delver2d.txt): the
  * only file this mod ever writes. It is written once with everything at its default so that it can be found
- * and edited, and again when the tilt-shift or the zoom is changed in the game. A line the mod cannot read is
- * skipped and the default stands.
+ * and edited, and again when something is changed in the game: the tilt-shift and the zoom in play, all of it in
+ * the window it has in Mod Tools ({@link SettingsWindow}). A line the mod cannot read is skipped and the default
+ * stands.
  */
 final class Settings {
     private static final String FILE = "save/delver2d.txt";
@@ -110,10 +113,24 @@ final class Settings {
         }
     }
 
-    /** The tilt-shift or the zoom was changed in the game: written out once things have been still for a moment. */
+    /** Something was changed in the game: written out once things have been still for a moment. */
     void changed() {
         dirty = true;
         sinceChange = 0f;
+    }
+
+    /** Everything as it is when the mod is new. */
+    void defaults() {
+        Settings fresh = new Settings();
+        try {
+            for (Field field : Settings.class.getDeclaredFields()) {
+                int kind = field.getModifiers();
+                if (!Modifier.isPrivate(kind) && !Modifier.isStatic(kind)) field.set(this, field.get(fresh));
+            }
+        } catch (IllegalAccessException never) {
+            throw new IllegalStateException(never);
+        }
+        changed();
     }
 
     void tick(float dt) {
@@ -134,7 +151,7 @@ final class Settings {
 
     private void write(FileHandle file) {
         StringBuilder s = new StringBuilder();
-        s.append("# Delver Diorama settings. Edit with the game closed. Delete this file to get the defaults back.\n");
+        s.append("# Delver Diorama settings. They are changed inside the game: Mod Tools, on the main menu. This file can be edited too, with the game closed. Delete this file to get the defaults back.\n");
         s.append("# Keys are named as on the keyboard: F1 to F12, A to Z, 0 to 9, - and =, Tab, Home, End, Insert, ...\n");
         s.append("toggleKey = ").append(Input.Keys.toString(toggleKey)).append("\n");
         s.append("zoomOutKey = ").append(Input.Keys.toString(zoomOutKey)).append("\n");
@@ -204,7 +221,7 @@ final class Settings {
         return name != null && name.equalsIgnoreCase("none") ? 0 : key(name, fallback);
     }
 
-    private static int key(String name, int fallback) {
+    static int key(String name, int fallback) {
         if (name == null || name.isEmpty()) return fallback;
         for (int code = 0; code < 256; code++) {
             String known = Input.Keys.toString(code);

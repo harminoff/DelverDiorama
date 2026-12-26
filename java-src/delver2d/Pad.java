@@ -56,6 +56,8 @@ final class Pad extends ControllerAdapter {
     volatile Ois found;
     private Integer promptKey;
     private String promptName;
+    /** The button pressed last, by its number, or -1: for whoever chooses one by pressing it. */
+    int last = -1;
     /** For the dev tools: how long the last look for a controller took, in milliseconds. */
     volatile float searchCost;
 
@@ -198,6 +200,7 @@ final class Pad extends ControllerAdapter {
     @Override
     public boolean buttonDown(Controller controller, int button) {
         active = true;
+        last = button;
         attack();
         Game game = Game.instance;
         ControllerState state = state();
@@ -261,12 +264,17 @@ final class Pad extends ControllerAdapter {
 
     /** Whether the player has given the button to something in the game's options. */
     private static boolean taken(int button) {
+        return use(button) != null;
+    }
+
+    /** What the player has the button for in the game's options, or null. */
+    static Actions.Action use(int button) {
         for (Map.Entry<Actions.Action, GamepadBinding> one : Actions.gamepadBindings.entrySet()) {
             if (one.getKey() == Actions.Action.MENU_CANCEL || one.getKey() == Actions.Action.MENU_SELECT) continue;
             GamepadBinding b = one.getValue();
-            if (b != null && b.type == GamepadBinding.GamepadInputType.BUTTON && b.number == button) return true;
+            if (b != null && b.type == GamepadBinding.GamepadInputType.BUTTON && b.number == button) return one.getKey();
         }
-        return false;
+        return null;
     }
 
     /** How long the cross is held to the right to load: what has been done since the last save goes with it. */
@@ -393,12 +401,12 @@ final class Pad extends ControllerAdapter {
     }
 
     /** The usual ones are the same buttons on such a controller. */
-    private int menuButton() {
+    int menuButton() {
         return settings.padMenuButton == 1 && sony() ? 2 : settings.padMenuButton;
     }
 
     /** The one that goes back in menus, which has nothing to do in play, but for Doom Delver's menu: beside that, the left stick pressed. */
-    private int jumpButton() {
+    int jumpButton() {
         if (settings.padJumpButton != 1) return settings.padJumpButton;
         return Doom.here() ? sony() ? 10 : 8 : sony() ? 2 : 1;
     }
@@ -421,7 +429,7 @@ final class Pad extends ControllerAdapter {
         return s.toString();
     }
 
-    private int tiltButton() {
+    int tiltButton() {
         return settings.padTiltShiftButton == 9 && sony() ? 11 : settings.padTiltShiftButton;
     }
 
