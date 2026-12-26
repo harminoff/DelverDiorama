@@ -46,8 +46,11 @@ import com.interrupt.dungeoneer.overlays.OverlayManager;
  * The cursor is this mod's own. The game keeps the real mouse pointer caught while playing, as it does in
  * first person, and that is left alone: the game's own rules about clicks then hold as they are (a click
  * with the pointer caught is an attack; with the inventory open the pointer is free and clicks are for it).
+ *
+ * It is one of the game's own kind of keyboard reader for the sake of one thing: as a window opens over the game,
+ * the game lets go of every key that is down, but only if the reader in place is of that kind ({@link #clear}).
  */
-final class Controls implements InputProcessor {
+final class Controls extends GameInput {
     private static final Actions.Action[] WALK = {
         Actions.Action.FORWARD, Actions.Action.BACKWARD, Actions.Action.STRAFE_LEFT, Actions.Action.STRAFE_RIGHT,
         Actions.Action.LOOK_UP, Actions.Action.LOOK_DOWN, Actions.Action.TURN_LEFT, Actions.Action.TURN_RIGHT,
@@ -119,6 +122,18 @@ final class Controls implements InputProcessor {
     InputProcessor wrap(GameInput input) {
         game = input;
         return this;
+    }
+
+    /**
+     * A window has opened over the game, and takes the keys: none of them is down any more. Without this the key that
+     * began a conversation stayed down for the game, and every page of it was turned in a frame each and the window
+     * shut before it was seen; and a walking key let go under a window stayed down after it.
+     */
+    @Override
+    public void clear() {
+        java.util.Arrays.fill(held, false);
+        java.util.Arrays.fill(movedDown, false);
+        if (game != null) game.clear();
     }
 
     boolean wraps(InputProcessor processor) {
@@ -893,8 +908,10 @@ final class Controls implements InputProcessor {
         if (list == null) return null;
         for (int i = 0; i < list.size; i++) {
             Entity e = list.get(i);
-            if (e == null || e == p || !e.isActive || e.hidden) continue;
-            if (!usable(e)) continue;
+            if (e == null || e == p || !e.isActive || !usable(e)) continue;
+            // What a player talks to is a trigger standing in the person, and triggers are never drawn. The game
+            // finds the solid ones, as it does here; the rest are set off by other things.
+            if (e.hidden && !(e instanceof Trigger && e.isSolid)) continue;
             if (Math.abs(e.z - p.z) > 1.2f) continue;
             float dx = e.x - p.x, dy = e.y - p.y;
             float far = reach(e, p);
