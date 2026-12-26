@@ -1,3 +1,11 @@
+[b]1.1.1[/b] (26 December 2026)
+
+[list]
+[*]Talking to people works. What they said went by in an instant, all of it, and their window shut before you saw it: with the mod on, from above and in first person.
+[*]From above, the use key (F, as the mod comes) works on whoever you stand next to, traders too.
+[*]A walking key let go while a window is open no longer keeps you walking after it.
+[/list]
+
 [b]1.1[/b] (26 December 2026)
 
 [list]
