@@ -3,3 +3,6 @@
 
 # The Workshop upload folder (tools/package-workshop.ps1)
 /dist/
+
+# Trailers: too big for git
+/trailer/
